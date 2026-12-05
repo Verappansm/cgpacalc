@@ -1,19 +1,46 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef, type FormEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Loader2, CheckCircle2, AlertCircle, Wifi, WifiOff, RefreshCw } from 'lucide-react'
 import { useStore } from '@/store/calculator-store'
 import { cn } from '@/lib/utils'
 
-type Step = 'form' | 'captcha' | 'loading' | 'success' | 'error'
+type Step = 'connected' | 'form' | 'captcha' | 'loading' | 'success' | 'error'
 
 type Props = { onClose: () => void }
 
 export function VtopConnect({ onClose }: Props) {
-  const { connectVtop, vtopData } = useStore()
+  const { connectVtop, vtopData, vtopConnected, disconnectVtop } = useStore()
 
-  const [step, setStep] = useState<Step>('form')
+  // Opening the modal while connected shows the session (with Disconnect) instead of the login form.
+  // This is the only disconnect control on mobile, where the sidebar badge is hidden.
+  const [step, setStep] = useState<Step>(() => (vtopConnected ? 'connected' : 'form'))
+  const dialogRef = useRef<HTMLDivElement>(null)
+  // Parents pass a fresh onClose each render; keep the latest in a ref so the keyboard/focus effect
+  // below runs once per open instead of re-running (and stealing focus) on every parent render.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose }, [onClose])
+
+  // Escape closes; Tab is kept inside the dialog; focus returns to the opener on close.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    const focusables = () => Array.from(
+      dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])') ?? [],
+    )
+    if (!dialogRef.current?.contains(document.activeElement)) focusables()[0]?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); onCloseRef.current(); return }
+      if (e.key !== 'Tab') return
+      const els = focusables()
+      if (els.length === 0) return
+      const first = els[0], last = els[els.length - 1]
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey); opener?.focus?.() }
+  }, [])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [captchaAnswer, setCaptchaAnswer] = useState('')
@@ -59,6 +86,12 @@ export function VtopConnect({ onClose }: Props) {
     }
   }, [sessionState, username, password, captchaAnswer, connectVtop])
 
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    if (step === 'form') getCaptcha()
+    else if (step === 'captcha' && captchaAnswer.trim()) login()
+  }
+
   const retry = () => {
     setCaptchaAnswer('')
     setCaptchaImg(null)
@@ -79,6 +112,10 @@ export function VtopConnect({ onClose }: Props) {
 
       {/* Modal */}
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="vtop-dialog-title"
         initial={{ opacity: 0, scale: 0.95, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
@@ -93,28 +130,65 @@ export function VtopConnect({ onClose }: Props) {
               <Wifi className="size-3.5 text-primary" />
             </div>
             <div>
-              <p className="text-sm font-semibold">Connect VTOP</p>
+              <h2 id="vtop-dialog-title" className="text-sm font-semibold">Connect VTOP</h2>
               <p className="text-[11px] text-muted-foreground">Sync your academic data</p>
             </div>
           </div>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+          <button type="button" onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground transition-colors">
             <X className="size-4" />
           </button>
         </div>
 
         <AnimatePresence mode="wait">
 
-          {/* ── Form / Captcha ─────────────────────────────────────────────── */}
-          {(step === 'form' || step === 'captcha') && (
+          {/* ── Already connected ──────────────────────────────────────────── */}
+          {step === 'connected' && vtopData && (
             <motion.div
-              key="form"
+              key="connected"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="p-5 space-y-4"
             >
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 px-4 py-3">
+                <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">{vtopData.name || vtopData.regNumber}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{vtopData.regNumber} · CGPA {vtopData.cgpa.toFixed(2)}</p>
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Disconnecting removes all VTOP data and resets every calculator in this browser session.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { disconnectVtop(); onClose() }}
+                  className="flex-1 h-10 rounded-xl border border-red-200 dark:border-red-900/60 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors flex items-center justify-center gap-2"
+                >
+                  <WifiOff className="size-3.5" /> Disconnect
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 h-10 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
+                >
+                  Done
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {/* ── Form / Captcha ─────────────────────────────────────────────── */}
+          {(step === 'form' || step === 'captcha') && (
+            <motion.form
+              key="form"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="p-5 space-y-4"
+              onSubmit={onSubmit}
+              noValidate
+            >
               {error && (
-                <div className="flex items-start gap-2 rounded-xl bg-red-950/40 border border-red-900/60 px-3 py-2.5 text-xs text-red-400">
+                <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2.5 text-xs text-red-600 dark:text-red-400">
                   <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -122,8 +196,13 @@ export function VtopConnect({ onClose }: Props) {
 
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">Registration Number</label>
+                  <label htmlFor="vtop-username" className="text-xs font-medium text-foreground">Registration Number</label>
                   <input
+                    id="vtop-username"
+                    name="username"
+                    autoComplete="username"
+                    autoCapitalize="characters"
+                    spellCheck={false}
                     type="text"
                     placeholder="e.g. 2022BCE1313"
                     value={username}
@@ -133,8 +212,11 @@ export function VtopConnect({ onClose }: Props) {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">Password</label>
+                  <label htmlFor="vtop-password" className="text-xs font-medium text-foreground">Password</label>
                   <input
+                    id="vtop-password"
+                    name="password"
+                    autoComplete="current-password"
                     type="password"
                     placeholder="Your VTOP password"
                     value={password}
@@ -153,13 +235,13 @@ export function VtopConnect({ onClose }: Props) {
                   className="space-y-3"
                 >
                   {isRecaptcha ? (
-                    <div className="rounded-xl bg-yellow-950/40 border border-yellow-900/60 px-4 py-3 text-xs text-yellow-400">
+                    <div className="rounded-xl bg-yellow-50 dark:bg-yellow-950/40 border border-yellow-200 dark:border-yellow-900/60 px-4 py-3 text-xs text-yellow-700 dark:text-yellow-400">
                       <p className="font-semibold mb-1">reCaptcha detected</p>
-                      <p className="text-yellow-400/80 leading-relaxed">
+                      <p className="text-yellow-700/80 dark:text-yellow-400/80 leading-relaxed">
                         VTOP is showing a Google reCaptcha. Try accessing from VIT&apos;s
                         network or VPN, then click Retry.
                       </p>
-                      <button onClick={retry} className="mt-2 flex items-center gap-1 hover:text-yellow-300 transition-colors">
+                      <button type="button" onClick={retry} className="mt-2 flex items-center gap-1 hover:text-yellow-800 dark:hover:text-yellow-300 transition-colors">
                         <RefreshCw className="size-3" /> Retry
                       </button>
                     </div>
@@ -176,23 +258,26 @@ export function VtopConnect({ onClose }: Props) {
                       )}
                       <input
                         type="text"
+                        aria-label="Captcha"
+                        autoComplete="off"
+                        spellCheck={false}
                         placeholder="TYPE CAPTCHA HERE"
                         value={captchaAnswer}
                         onChange={e => setCaptchaAnswer(e.target.value.toUpperCase())}
-                        onKeyDown={e => e.key === 'Enter' && login()}
                         style={{ textTransform: 'uppercase' }}
                         className="w-full h-10 rounded-xl border border-border/60 bg-secondary/30 px-3 text-sm tracking-widest placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 transition-colors"
                         autoFocus
                       />
                       <div className="flex gap-2">
                         <button
+                          type="button"
                           onClick={retry}
                           className="flex-1 h-9 rounded-xl border border-border/60 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                         >
                           ← Change credentials
                         </button>
                         <button
-                          onClick={login}
+                          type="submit"
                           disabled={!captchaAnswer.trim()}
                           className="flex-1 h-9 rounded-xl bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-40 hover:bg-primary/90 transition-colors"
                         >
@@ -206,7 +291,7 @@ export function VtopConnect({ onClose }: Props) {
 
               {step === 'form' && (
                 <button
-                  onClick={getCaptcha}
+                  type="submit"
                   disabled={!username.trim() || !password.trim()}
                   className="w-full h-10 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-40 hover:bg-primary/90 transition-colors"
                 >
@@ -215,10 +300,10 @@ export function VtopConnect({ onClose }: Props) {
               )}
 
               <p className="text-[10px] text-muted-foreground text-center leading-relaxed">
-                Your credentials are sent directly to VTOP and never stored.
-                Data is kept only in this browser session.
+                Your credentials pass through this app&apos;s server to VTOP for login only and are never stored.
+                Fetched data is kept only in this browser session.
               </p>
-            </motion.div>
+            </motion.form>
           )}
 
           {/* ── Loading ────────────────────────────────────────────────────── */}
@@ -229,6 +314,8 @@ export function VtopConnect({ onClose }: Props) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="p-10 flex flex-col items-center gap-4"
+              role="status"
+              aria-live="polite"
             >
               <div className="relative">
                 <div className="w-14 h-14 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center">
@@ -257,12 +344,12 @@ export function VtopConnect({ onClose }: Props) {
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                className="w-16 h-16 rounded-full bg-emerald-950/60 border border-emerald-800/60 flex items-center justify-center"
+                className="w-16 h-16 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center"
               >
-                <CheckCircle2 className="size-8 text-emerald-400" />
+                <CheckCircle2 className="size-8 text-emerald-600 dark:text-emerald-400" />
               </motion.div>
               <div className="text-center">
-                <p className="text-base font-bold text-emerald-400">Connected!</p>
+                <p className="text-base font-bold text-emerald-600 dark:text-emerald-400">Connected!</p>
                 {vtopData.name && (
                   <p className="text-sm text-foreground mt-1">{vtopData.name}</p>
                 )}
@@ -300,11 +387,11 @@ export function VtopConnect({ onClose }: Props) {
               exit={{ opacity: 0 }}
               className="p-8 flex flex-col items-center gap-4"
             >
-              <div className="w-16 h-16 rounded-full bg-red-950/60 border border-red-800/60 flex items-center justify-center">
-                <AlertCircle className="size-8 text-red-400" />
+              <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800/60 flex items-center justify-center">
+                <AlertCircle className="size-8 text-red-600 dark:text-red-400" />
               </div>
               <div className="text-center">
-                <p className="text-sm font-semibold text-red-400">Connection failed</p>
+                <p className="text-sm font-semibold text-red-600 dark:text-red-400">Connection failed</p>
                 <p className="text-xs text-muted-foreground mt-2 max-w-xs leading-relaxed">{error}</p>
               </div>
               <button
@@ -329,18 +416,19 @@ export function VtopStatusBadge({ onClick }: { onClick: () => void }) {
 
   if (vtopConnected && vtopData) {
     return (
-      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-950/40 border border-emerald-800/40">
+      <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-emerald-400 truncate">{vtopData.name || vtopData.regNumber}</p>
+            <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 truncate">{vtopData.name || vtopData.regNumber}</p>
             <p className="text-[10px] text-muted-foreground">CGPA {vtopData.cgpa.toFixed(2)}</p>
           </div>
         </div>
         <button
           onClick={disconnectVtop}
-          className={cn('text-muted-foreground hover:text-red-400 transition-colors shrink-0 ml-2')}
+          className={cn('text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors shrink-0 ml-2')}
           title="Disconnect"
+          aria-label="Disconnect VTOP"
         >
           <WifiOff className="size-3.5" />
         </button>

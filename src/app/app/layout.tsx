@@ -6,7 +6,7 @@ import { Suspense, useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import { Calculator, TrendingUp, Target, BarChart3, ArrowLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { NAV_ITEMS, type TabId } from '@/lib/constants'
+import { NAV_ITEMS, toTabId, type TabId } from '@/lib/constants'
 import { VtopConnect, VtopStatusBadge } from '@/components/vtop-connect'
 import { ThemeToggle } from '@/components/theme-provider'
 
@@ -25,7 +25,7 @@ function Sidebar({ active, onOpenVtop }: { active: TabId; onOpenVtop: () => void
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+      <nav aria-label="Calculators" className="flex-1 p-3 space-y-0.5 overflow-y-auto">
         {NAV_ITEMS.map(item => {
           const Icon = ICONS[item.icon as keyof typeof ICONS]
           const isActive = active === item.id
@@ -33,6 +33,7 @@ function Sidebar({ active, onOpenVtop }: { active: TabId; onOpenVtop: () => void
             <button
               key={item.id}
               onClick={() => router.push(`/app?tab=${item.id}`)}
+              aria-current={isActive ? 'page' : undefined}
               className={cn(
                 'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
                 isActive
@@ -68,7 +69,7 @@ function MobileNav({ active, onOpenVtop }: { active: TabId; onOpenVtop: () => vo
   const router = useRouter()
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-20 flex border-t border-border bg-sidebar/95 backdrop-blur-md">
+    <nav aria-label="Calculators" className="md:hidden fixed bottom-0 left-0 right-0 z-20 flex border-t border-border bg-sidebar/95 backdrop-blur-md">
       {NAV_ITEMS.map(item => {
         const Icon = ICONS[item.icon as keyof typeof ICONS]
         const isActive = active === item.id
@@ -76,22 +77,24 @@ function MobileNav({ active, onOpenVtop }: { active: TabId; onOpenVtop: () => vo
           <button
             key={item.id}
             onClick={() => router.push(`/app?tab=${item.id}`)}
+            aria-current={isActive ? 'page' : undefined}
             className={cn(
               'flex-1 flex flex-col items-center gap-1 py-3 text-[10px] font-medium transition-colors',
               isActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
             )}
           >
             <Icon className={cn('size-5', isActive && 'text-primary')} />
-            <span className="hidden xs:block">{item.label.split(' ')[0]}</span>
+            <span>{item.label.split(' ')[0]}</span>
           </button>
         )
       })}
       <button
         onClick={onOpenVtop}
+        aria-label="VTOP connection"
         className="md:hidden flex-none flex flex-col items-center gap-1 py-3 px-3 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
       >
-        <svg className="size-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" /></svg>
-        <span className="hidden xs:block">VTOP</span>
+        <svg aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" /></svg>
+        <span>VTOP</span>
       </button>
     </nav>
   )
@@ -99,7 +102,7 @@ function MobileNav({ active, onOpenVtop }: { active: TabId; onOpenVtop: () => vo
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams()
-  const active = (searchParams.get('tab') ?? 'gpa') as TabId
+  const active = toTabId(searchParams.get('tab'))
   const [showVtop, setShowVtop] = useState(() => searchParams.get('vtop') === 'open')
 
   return (

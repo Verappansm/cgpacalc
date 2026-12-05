@@ -14,7 +14,7 @@ import {
   BarChart3, Target, Zap, ChevronRight, Wifi, Star, Shield, Flame, ChevronDown,
 } from 'lucide-react'
 import { useStore } from '@/store/calculator-store'
-import { GRADE_CONFIG, GRADE_POINTS, type Grade } from '@/lib/constants'
+import { GRADE_CONFIG, GRADE_POINTS, semSortKey, shortSemLabel, type Grade } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
 const GRADE_ORDER: Grade[] = ['S', 'A', 'B', 'C', 'D', 'E', 'F']
@@ -24,14 +24,14 @@ const GRADE_ORDER: Grade[] = ['S', 'A', 'B', 'C', 'D', 'E', 'F']
 function Counter({ to, decimals = 2, delay = 0 }: { to: number; decimals?: number; delay?: number }) {
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
+    let ctrl: ReturnType<typeof animate> | undefined
     const timer = setTimeout(() => {
-      const ctrl = animate(0, to, {
+      ctrl = animate(0, to, {
         duration: 1.1, ease: [0.16, 1, 0.3, 1],
         onUpdate(v) { if (ref.current) ref.current.textContent = v.toFixed(decimals) },
       })
-      return () => ctrl.stop()
     }, delay)
-    return () => clearTimeout(timer)
+    return () => { clearTimeout(timer); ctrl?.stop() }
   }, [to, decimals, delay])
   return <span ref={ref}>0.{decimals > 0 ? '0'.repeat(decimals) : ''}</span>
 }
@@ -108,11 +108,11 @@ function StatCard({ label, value, numValue, decimals = 2, sub, color, icon: Icon
 
 function SemTimeline({ data }: { data: { sem: string; sgpa: number; credits: number }[] }) {
   function gpaColor(g: number) {
-    if (g >= 9) return { text: 'text-emerald-400', bg: 'bg-emerald-950/50', border: 'border-emerald-800/50', hex: '#34d399' }
-    if (g >= 8) return { text: 'text-blue-400',    bg: 'bg-blue-950/50',    border: 'border-blue-800/50',    hex: '#60a5fa' }
-    if (g >= 7) return { text: 'text-violet-400',  bg: 'bg-violet-950/50',  border: 'border-violet-800/50',  hex: '#a78bfa' }
-    if (g >= 6) return { text: 'text-yellow-400',  bg: 'bg-yellow-950/50',  border: 'border-yellow-800/50',  hex: '#facc15' }
-    return       { text: 'text-red-400',            bg: 'bg-red-950/50',     border: 'border-red-800/50',     hex: '#f87171' }
+    if (g >= 9) return { text: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50', border: 'border-emerald-200 dark:border-emerald-800/50', hex: '#34d399' }
+    if (g >= 8) return { text: 'text-blue-600 dark:text-blue-400',    bg: 'bg-blue-50 dark:bg-blue-950/50',    border: 'border-blue-200 dark:border-blue-800/50',    hex: '#60a5fa' }
+    if (g >= 7) return { text: 'text-violet-600 dark:text-violet-400',  bg: 'bg-violet-50 dark:bg-violet-950/50',  border: 'border-violet-200 dark:border-violet-800/50',  hex: '#a78bfa' }
+    if (g >= 6) return { text: 'text-yellow-700 dark:text-yellow-400',  bg: 'bg-yellow-50 dark:bg-yellow-950/50',  border: 'border-yellow-200 dark:border-yellow-800/50',  hex: '#facc15' }
+    return       { text: 'text-red-600 dark:text-red-400',            bg: 'bg-red-50 dark:bg-red-950/50',     border: 'border-red-200 dark:border-red-800/50',     hex: '#f87171' }
   }
 
   return (
@@ -141,19 +141,12 @@ function SemTimeline({ data }: { data: { sem: string; sgpa: number; credits: num
 
 function GradeHeatmap({ history }: { history: { semLabel: string; courses: { grade: string }[] }[] }) {
   // Sort chronologically: by year, then fall (0) before winter (1)
-  const sorted = [...history].sort((a, b) => {
-    const parse = (l: string) => {
-      const m = l.match(/(\d{4})-(\d{2})/)
-      return (m ? parseInt(m[1]) : 0) * 2 + (/winter/i.test(l) ? 1 : 0)
-    }
-    return parse(a.semLabel) - parse(b.semLabel)
-  })
+  const sorted = [...history].sort((a, b) => semSortKey(a.semLabel) - semSortKey(b.semLabel))
 
   const cells = sorted.map(h => {
     const counts = Object.fromEntries(GRADE_ORDER.map(g => [g, 0])) as Record<string, number>
     h.courses.forEach(c => { if (c.grade in counts) counts[c.grade]++ })
-    const short = h.semLabel.replace(/Fall Semester/i, 'Fall').replace(/Winter Semester/i, 'Winter')
-    return { sem: short, counts }
+    return { sem: shortSemLabel(h.semLabel), counts }
   })
 
   const maxCount = Math.max(...cells.flatMap(c => Object.values(c.counts)))
@@ -188,7 +181,7 @@ function GradeHeatmap({ history }: { history: { semLabel: string; courses: { gra
                       className="w-8 h-8 rounded-lg flex items-center justify-center mx-auto text-xs font-bold tabular-nums transition-colors"
                       style={{
                         backgroundColor: count > 0 ? `${cfg?.hex}${Math.round(intensity * 0.55 * 255).toString(16).padStart(2, '0')}` : 'transparent',
-                        color: count > 0 ? cfg?.hex : '#444',
+                        color: count > 0 ? cfg?.hex : 'var(--muted-foreground)',
                         border: count > 0 ? `1px solid ${cfg?.hex}33` : '1px solid transparent',
                       }}
                     >
@@ -207,10 +200,19 @@ function GradeHeatmap({ history }: { history: { semLabel: string; courses: { gra
 
 // ── Achievement badges ────────────────────────────────────────────────────────
 
+// Full class names spelled out so Tailwind can see them (it can't detect `bg-${color}-950` built at runtime).
+const BADGE_COLORS = {
+  emerald: { box: 'bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/50', icon: 'text-emerald-600 dark:text-emerald-400', dot: 'bg-emerald-500 dark:bg-emerald-400' },
+  blue:    { box: 'bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/50',             icon: 'text-blue-600 dark:text-blue-400',       dot: 'bg-blue-500 dark:bg-blue-400' },
+  violet:  { box: 'bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800/50',     icon: 'text-violet-600 dark:text-violet-400',   dot: 'bg-violet-500 dark:bg-violet-400' },
+  orange:  { box: 'bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-800/50',     icon: 'text-orange-600 dark:text-orange-400',   dot: 'bg-orange-500 dark:bg-orange-400' },
+} as const
+
 function AchievementBadge({ icon: Icon, label, sub, earned, color }: {
   icon: React.ComponentType<{ className?: string }>
-  label: string; sub: string; earned: boolean; color: string
+  label: string; sub: string; earned: boolean; color: keyof typeof BADGE_COLORS
 }) {
+  const c = BADGE_COLORS[color]
   return (
     <div className={cn(
       'flex items-center gap-3 rounded-xl border p-3 transition-colors',
@@ -218,20 +220,33 @@ function AchievementBadge({ icon: Icon, label, sub, earned, color }: {
     )}>
       <div className={cn(
         'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
-        earned ? `bg-${color}-950/60 border border-${color}-800/50` : 'bg-secondary border border-border/40',
+        earned ? c.box : 'bg-secondary border border-border/40',
       )}>
-        <Icon className={cn('size-4', earned ? `text-${color}-400` : 'text-muted-foreground')} />
+        <Icon className={cn('size-4', earned ? c.icon : 'text-muted-foreground')} />
       </div>
       <div className="min-w-0">
         <p className={cn('text-xs font-semibold', earned ? 'text-foreground' : 'text-muted-foreground')}>{label}</p>
         <p className="text-[10px] text-muted-foreground">{sub}</p>
       </div>
-      {earned && <div className={`ml-auto w-1.5 h-1.5 rounded-full bg-${color}-400 shrink-0`} />}
+      {earned && <div className={cn('ml-auto w-1.5 h-1.5 rounded-full shrink-0', c.dot)} />}
+      <span className="sr-only">{earned ? 'Earned' : 'Not earned yet'}</span>
     </div>
   )
 }
 
 // ── No-data placeholder ───────────────────────────────────────────────────────
+
+function NoHistory() {
+  return (
+    <div className="rounded-2xl border border-border bg-card px-6 py-14 text-center space-y-2">
+      <BarChart3 className="size-7 text-muted-foreground mx-auto" />
+      <p className="text-lg font-bold">No grade history yet</p>
+      <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+        VTOP is connected, but no graded semesters were found. Analytics will appear once your first semester&apos;s grades are published.
+      </p>
+    </div>
+  )
+}
 
 function NoData() {
   const [showVtop, setShowVtop] = useState(false)
@@ -301,25 +316,24 @@ export function Analytics() {
 
     const GP = GRADE_POINTS as Record<string, number>
 
-    // Sort grade history chronologically: by year, then fall before winter
-    const sortKey = (label: string) => {
-      const m = label.match(/(\d{4})-(\d{2})/)
-      return (m ? parseInt(m[1]) : 0) * 2 + (/winter/i.test(label) ? 1 : 0)
-    }
-    const hist = [...vtopData.gradeHistory].sort((a, b) => sortKey(a.semLabel) - sortKey(b.semLabel))
+    // Sort grade history chronologically: by year, then Fall → Winter → Summer
+    const hist = [...vtopData.gradeHistory].sort((a, b) => semSortKey(a.semLabel) - semSortKey(b.semLabel))
 
-    // GPA trend + CGPA progression
-    let runCredits = 0
-    let runWeighted = 0
-    const trendData = hist.map(h => {
-      runWeighted += h.courses.reduce((s, c) => s + c.credits * (GP[c.grade] ?? 0), 0)
-      runCredits  += h.credits
-      return {
-        sem:  h.semLabel.replace(/Fall Semester/i, 'Fall').replace(/Winter Semester/i, 'Winter'),
+    // GPA trend + CGPA progression. A retake replaces the earlier attempt of the same course,
+    // so only the latest attempt per course code counts toward the running CGPA.
+    const latest = new Map<string, { credits: number; points: number }>()
+    const trendData: { sem: string; sgpa: number; cgpa: number }[] = []
+    for (const h of hist) {
+      const ordered = [...h.courses.filter(c => !c.reappear), ...h.courses.filter(c => c.reappear)]
+      for (const c of ordered) latest.set(c.code, { credits: c.credits, points: GP[c.grade] ?? 0 })
+      let credits = 0, weighted = 0
+      for (const v of latest.values()) { credits += v.credits; weighted += v.credits * v.points }
+      trendData.push({
+        sem:  shortSemLabel(h.semLabel),
         sgpa: h.gpa,
-        cgpa: runCredits > 0 ? parseFloat((runWeighted / runCredits).toFixed(3)) : 0,
-      }
-    })
+        cgpa: credits > 0 ? parseFloat((weighted / credits).toFixed(3)) : 0,
+      })
+    }
 
     // Chart Y-axis: zoom in on actual data range
     const allGpas = trendData.flatMap(d => [d.sgpa, d.cgpa]).filter(v => v > 0)
@@ -340,7 +354,7 @@ export function Analytics() {
 
     // Semester timeline
     const semTimelineData = hist.map(h => ({
-      sem: h.semLabel.replace(/Fall Semester/i, 'Fall').replace(/Winter Semester/i, 'Winter'),
+      sem: shortSemLabel(h.semLabel),
       sgpa: h.gpa,
       credits: h.credits,
     }))
@@ -359,31 +373,23 @@ export function Analytics() {
     const passRate = allCourses.length > 0
       ? Math.round(allCourses.filter(c => c.grade !== 'F').length / allCourses.length * 100)
       : 100
+    // Backlogs: courses whose latest attempt is still a fail (F / N). Cleared arrears don't count.
+    const backlogs = [...latest.values()].filter(v => v.points === 0).length
     const topCourses = sorted.slice(0, 6)
     const bottomCourses = [...sorted].reverse().filter(c => c.grade !== 'S').slice(0, 5)
 
     return {
       trendData, gradeDistData, semTimelineData, yMin, yMax, yTicks,
-      stats: { avgGpa, stdDev, trend, bestSem, sGradeCount, passRate, topCourses, bottomCourses, totalCourses: allCourses.length },
+      stats: { avgGpa, stdDev, trend, bestSem, sGradeCount, passRate, backlogs, topCourses, bottomCourses, totalCourses: allCourses.length },
     }
   }, [vtopData])
 
-  if (!vtopConnected || !vtopData || vtopData.gradeHistory.length === 0) {
-    return (
-      <div className="space-y-4">
-        <NoData />
-        {vtopConnected && vtopData && (
-          <div className="rounded-2xl border border-border/40 border-dashed py-8 text-center text-sm text-muted-foreground">
-            No grade history found. Complete a semester to see analytics.
-          </div>
-        )}
-      </div>
-    )
-  }
+  if (!vtopConnected || !vtopData) return <NoData />
+  if (vtopData.gradeHistory.length === 0) return <NoHistory />
 
   const trendDir = stats!.trend > 0.1 ? 'up' : stats!.trend < -0.1 ? 'down' : 'stable'
   const TrendIcon = trendDir === 'up' ? TrendingUp : trendDir === 'down' ? TrendingDown : Minus
-  const trendColor = trendDir === 'up' ? 'text-emerald-400' : trendDir === 'down' ? 'text-red-400' : 'text-muted-foreground'
+  const trendColor = trendDir === 'up' ? 'text-emerald-600 dark:text-emerald-400' : trendDir === 'down' ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'
   const trendLabel = trendDir === 'up' ? 'Improving' : trendDir === 'down' ? 'Declining' : 'Stable'
 
   // Dynamic total: from VTOP if available, else 160
@@ -395,14 +401,14 @@ export function Analytics() {
     <div className="space-y-5">
 
       {/* Header */}
-      <motion.div {...fadeUp(0)} className="flex items-center gap-2.5 rounded-2xl border border-emerald-800/40 bg-emerald-950/20 px-4 py-3">
+      <motion.div {...fadeUp(0)} className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-950/20 px-4 py-3">
         <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-emerald-400">{vtopData.name}</p>
+          <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">{vtopData.name}</p>
           <p className="text-[10px] text-muted-foreground">{vtopData.regNumber} · VIT Chennai · live from VTOP</p>
         </div>
         <div className="text-right">
-          <p className="text-2xl font-black tabular-nums text-emerald-400">{vtopData.cgpa.toFixed(2)}</p>
+          <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{vtopData.cgpa.toFixed(2)}</p>
           <p className="text-[10px] text-muted-foreground">CGPA</p>
         </div>
       </motion.div>
@@ -414,12 +420,12 @@ export function Analytics() {
           numValue={vtopData.cgpa}
           decimals={2}
           sub={`${vtopData.totalCredits} credits earned`}
-          color={vtopData.cgpa >= 9 ? 'text-emerald-400' : vtopData.cgpa >= 8 ? 'text-blue-400' : 'text-violet-400'}
+          color={vtopData.cgpa >= 9 ? 'text-emerald-600 dark:text-emerald-400' : vtopData.cgpa >= 8 ? 'text-blue-600 dark:text-blue-400' : vtopData.cgpa >= 7 ? 'text-violet-600 dark:text-violet-400' : vtopData.cgpa >= 6 ? 'text-yellow-700 dark:text-yellow-400' : 'text-red-600 dark:text-red-400'}
           icon={Award}
           delay={1}
         />
         <StatCard label="Avg SGPA" numValue={stats!.avgGpa} decimals={2} sub={`σ = ${stats!.stdDev.toFixed(2)}`} icon={Target} delay={2} />
-        <StatCard label="S Grades" numValue={stats!.sGradeCount} decimals={0} sub={`out of ${stats!.totalCourses} courses`} color="text-emerald-400" icon={Star} delay={3} />
+        <StatCard label="S Grades" numValue={stats!.sGradeCount} decimals={0} sub={`out of ${stats!.totalCourses} courses`} color="text-emerald-600 dark:text-emerald-400" icon={Star} delay={3} />
         <StatCard
           label="Trend"
           value={trendLabel}
@@ -468,13 +474,13 @@ export function Analytics() {
                   <stop offset="95%" stopColor="#34d399" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.2 0 0)" vertical={false} />
-              <XAxis dataKey="sem" tick={{ fontSize: 9, fill: '#666' }} tickLine={false} axisLine={false} interval={0} angle={-20} textAnchor="end" height={36} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+              <XAxis dataKey="sem" tick={{ fontSize: 9, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} interval={0} angle={-20} textAnchor="end" height={36} />
               <YAxis
                 domain={[yMin, yMax]}
                 ticks={yTicks}
                 tickFormatter={(v) => v.toFixed(1)}
-                tick={{ fontSize: 10, fill: '#666' }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 tickLine={false}
                 axisLine={false}
                 width={28}
@@ -497,8 +503,8 @@ export function Analytics() {
         <div className="px-2 py-4">
           <ResponsiveContainer width="100%" height={160}>
             <BarChart data={gradeDistData} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-              <XAxis dataKey="grade" tick={{ fontSize: 12, fontWeight: 700 }} tickLine={false} axisLine={false} />
-              <YAxis tick={{ fontSize: 10, fill: '#666' }} tickLine={false} axisLine={false} width={20} allowDecimals={false} />
+              <XAxis dataKey="grade" tick={{ fontSize: 12, fontWeight: 700, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
+              <YAxis tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} width={20} allowDecimals={false} />
               <Tooltip content={<GradeTip />} />
               <Bar dataKey="count" radius={[5, 5, 0, 0]} maxBarSize={36} isAnimationActive>
                 {gradeDistData.map(entry => (
@@ -538,7 +544,7 @@ export function Analytics() {
       <div className="grid grid-cols-2 gap-3">
         <motion.div {...fadeUp(9)} className="rounded-2xl border border-border bg-card p-4">
           <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Best semester</p>
-          <p className="text-2xl font-black tabular-nums text-emerald-400">{stats!.bestSem.gpa.toFixed(2)}</p>
+          <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{stats!.bestSem.gpa.toFixed(2)}</p>
           <p className="text-xs text-muted-foreground mt-0.5 truncate">
             {stats!.bestSem.semLabel.split('/').pop()?.trim() ?? stats!.bestSem.semLabel}
           </p>
@@ -546,7 +552,7 @@ export function Analytics() {
         </motion.div>
         <motion.div {...fadeUp(9)} className="rounded-2xl border border-border bg-card p-4">
           <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Credit progress</p>
-          <p className="text-2xl font-black tabular-nums text-blue-400">
+          <p className="text-2xl font-black tabular-nums text-blue-600 dark:text-blue-400">
             {vtopData.totalCredits} <span className="text-sm font-medium text-muted-foreground">/ {programTotal}</span>
           </p>
           <div className="mt-2 h-1.5 rounded-full bg-secondary overflow-hidden">
@@ -607,11 +613,11 @@ export function Analytics() {
         </div>
         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <AchievementBadge icon={Award}  label="9+ CGPA Club"       sub="CGPA at or above 9.0"                earned={vtopData.cgpa >= 9}                  color="emerald" />
-          <AchievementBadge icon={Shield} label="Perfect Attendance"  sub="Pass rate 100%"                      earned={stats!.passRate === 100}              color="blue"    />
+          <AchievementBadge icon={Shield} label="No Backlogs"         sub="Every course passed"                      earned={stats!.backlogs === 0}              color="blue"    />
           <AchievementBadge icon={Star}   label="S-Grade Collector"   sub="10 or more S grades"                 earned={stats!.sGradeCount >= 10}             color="violet"  />
           <AchievementBadge icon={Flame}  label="Semester Streak"     sub="All semesters above 8.0 SGPA"        earned={vtopData.gradeHistory.every(h => h.gpa >= 8)} color="orange" />
           <AchievementBadge icon={TrendingUp} label="On the Rise"     sub="Latest SGPA higher than previous"    earned={stats!.trend > 0.1}                  color="emerald" />
-          <AchievementBadge icon={BookOpen}   label="Halfway There"   sub="80+ credits earned"                  earned={vtopData.totalCredits >= 80}         color="blue"    />
+          <AchievementBadge icon={BookOpen}   label="Halfway There"   sub={`${Math.ceil(programTotal / 2)}+ credits earned`} earned={vtopData.totalCredits >= programTotal / 2} color="blue"    />
         </div>
       </motion.div>
 

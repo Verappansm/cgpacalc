@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 
 type Theme = 'dark' | 'light'
@@ -9,19 +9,22 @@ interface ThemeCtxValue { theme: Theme; toggle: () => void }
 
 const ThemeCtx = createContext<ThemeCtxValue>({ theme: 'dark', toggle: () => {} })
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>('dark')
+// The <html> "dark" class (set before hydration by the inline script in app/layout.tsx) is the
+// single source of truth. Subscribing to it avoids copying it into React state inside an effect.
+function subscribe(onChange: () => void) {
+  const mo = new MutationObserver(onChange)
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  return () => mo.disconnect()
+}
+const getSnapshot = (): Theme => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
+const getServerSnapshot = (): Theme => 'dark'
 
-  useEffect(() => {
-    const stored = localStorage.getItem('vitgpa-theme') as Theme | null
-    const resolved = stored ?? (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
-    setTheme(resolved)
-  }, [])
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 
   const toggle = () => {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    localStorage.setItem('vitgpa-theme', next)
+    try { localStorage.setItem('vitgpa-theme', next) } catch { /* storage unavailable */ }
     document.documentElement.classList.toggle('dark', next === 'dark')
   }
 

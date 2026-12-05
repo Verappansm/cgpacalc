@@ -130,8 +130,9 @@ flowchart TD
 | Data | Where | Lifetime |
 |---|---|---|
 | Your GPA rows, CGPA fields, predictor inputs | `sessionStorage` in your browser only | Cleared when the tab or browser closes |
-| Your VTOP data (grades, marks, profile) | `sessionStorage` in your browser only | Cleared when the tab or browser closes |
-| VTOP session cookies | Server memory only, during the scrape | Discarded the moment the request finishes |
+| Your VTOP data (grades, marks, profile) | In memory in the open tab only — never persisted | Cleared on reload, tab close, or Disconnect |
+| VTOP pre-login cookies + CSRF token | Sent to your browser as an opaque blob between the captcha and login steps | Used once for login, then discarded |
+| VTOP logged-in session cookies | Server memory only, during the scrape | Discarded the moment the request finishes |
 | Your password | Never stored anywhere | — |
 
 ### How the scrape works
@@ -145,7 +146,13 @@ When you connect VTOP, your credentials travel over HTTPS to the app's own Next.
 5. Returns that object to your browser.
 6. **Discards all cookies immediately.** They exist only in the memory of that single request handler and are gone before the response is sent.
 
-No credentials, cookies, or personal data are ever written to a database, log file, or any persistent store on the server. The server is completely stateless — it has no memory of you between requests.
+No credentials, cookies, or personal data are ever written to a database, log file, or any persistent store on the server. The server is stateless apart from a short-lived, in-memory rate-limit counter keyed by IP address.
+
+### Security measures
+
+- **TLS verification stays on.** VTOP's server omits its intermediate certificate, so the app bundles the public Sectigo intermediate (`src/lib/vtop-ca.ts`) instead of disabling certificate checks. Passwords are never sent over an unverified connection. The bundled certificate expires in March 2036; if VTOP changes certificate authority, replace it with the issuer named in the leaf certificate's AIA field.
+- **Rate limiting.** `/api/vtop/connect` allows 8 attempts and `/api/vtop/captcha` 20 attempts per IP per 10 minutes. The counter lives in each server instance's memory, so on serverless hosting it is best-effort; back it with a shared store (e.g. Upstash Redis) for a hard limit.
+- **Input validation.** Login requests are validated with Zod (lengths and required fields) before anything is sent to VTOP.
 
 ### sessionStorage vs localStorage
 
@@ -179,7 +186,9 @@ The current model uses a skew-normal approximation with a manually entered class
 - **Framer Motion** — page and list animations
 - **Recharts** — analytics charts (area, bar)
 - **Cheerio** — server-side HTML parsing of VTOP responses
-- **Undici** — HTTP client for VTOP requests (handles VTOP's self-signed TLS certificate)
+- **Undici** — HTTP client for VTOP requests (strict TLS with VTOP's bundled intermediate certificate)
+- **Zod** — API request validation
+- **Vitest** — unit tests for the grading math and VTOP parsers
 
 ---
 
@@ -187,7 +196,10 @@ The current model uses a skew-normal approximation with a manually entered class
 
 ```bash
 npm install
-npm run dev
+npm run dev     # development server
+npm test        # unit tests (grading math, VTOP HTML parsers, rate limiter)
+npm run lint    # ESLint
+npm run build   # production build
 ```
 
 The app runs at `http://localhost:3000`. No environment variables are required — VTOP scraping runs through the built-in API route at `/api/vtop`.

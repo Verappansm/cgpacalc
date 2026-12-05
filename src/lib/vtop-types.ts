@@ -19,6 +19,7 @@ export type VtopCourseMarks = {
   internals?: number  // raw out of 30
   fat?: number        // raw out of 100 (FAT exam, when published)
   labInternal?: number // lab courses: sum of all internal component rows (out of 60)
+  courseType?: 'LAB'   // set when the marks header identifies an embedded-lab / lab-only component
 }
 
 export type VtopSemGrade = {
@@ -27,6 +28,7 @@ export type VtopSemGrade = {
   credits: number
   grade: string
   courseType?: string  // TH, TL, ETL, ELA, EL, SS, etc.
+  reappear?: boolean   // re-appear / supplementary attempt attached to the nearest official semester
 }
 
 export type VtopGradeHistory = {

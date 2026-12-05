@@ -1,5 +1,7 @@
 import * as cheerio from 'cheerio'
+import tls from 'node:tls'
 import { Agent, fetch as undiciFetch } from 'undici'
+import { SECTIGO_DV_R36_PEM } from './vtop-ca'
 import type {
   VtopCourse, VtopCourseMarks, VtopData,
   VtopGradeHistory, VtopSemester,
@@ -8,7 +10,9 @@ import type {
 const BASE = 'https://vtopcc.vit.ac.in/vtop'
 const UA   = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 
-const tlsAgent = new Agent({ connect: { rejectUnauthorized: false } })
+// Certificate verification stays ON. VTOP omits its intermediate cert, so we add it to the
+// default trust store instead of disabling verification (which would expose passwords to MITM).
+const tlsAgent = new Agent({ connect: { ca: [...tls.rootCertificates, SECTIGO_DV_R36_PEM] } })
 
 // ── Cookie merging ────────────────────────────────────────────────────────────
 function mergeCookies(existing: string, newHeader: string | null): string {
@@ -78,10 +82,12 @@ function parseSemesters($: ReturnType<typeof cheerio.load>): VtopSemester[] {
   return sems
 }
 
-function courseTypeToVtop(typeStr: string): VtopCourse['type'] {
+// VTOP course-type codes: TH (theory only), ETH (embedded theory), ELA (embedded lab),
+// LO (lab only), EPJ (embedded project), PJT (project), SS (soft skills) …
+export function courseTypeToVtop(typeStr: string): VtopCourse['type'] {
   const t = typeStr.toUpperCase().trim()
-  if (['ELA', 'EL', 'LAB'].includes(t)) return 'LAB'
-  if (['PBL', 'PROJECT'].includes(t) || t.includes('PROJECT')) return 'PROJECT'
+  if (['ELA', 'EL', 'LAB', 'LO'].includes(t) || /\b(EMBEDDED LAB|LAB ONLY)\b/.test(t)) return 'LAB'
+  if (['PBL', 'PJT', 'EPJ', 'PROJECT'].includes(t) || t.includes('PROJECT')) return 'PROJECT'
   return 'THEORY'
 }
 
@@ -199,7 +205,7 @@ function parseCGPAFromPage($: ReturnType<typeof cheerio.load>): { cgpa: number; 
   return { cgpa, totalCredits, totalProgramCredits }
 }
 
-function examMonthToSemLabel(examMonth: string): string {
+export function examMonthToSemLabel(examMonth: string): string {
   const parts = examMonth.split('-')
   const month = (parts[0] ?? '').toLowerCase().slice(0, 3)
   const year  = parseInt(parts[1] ?? '0')
@@ -208,7 +214,10 @@ function examMonthToSemLabel(examMonth: string): string {
   const prev  = year - 1
   if (['jan', 'feb', 'mar'].includes(month)) return `Fall Semester ${prev}-${yy}`
   if (['apr', 'may', 'jun'].includes(month)) return `Winter Semester ${prev}-${yy}`
-  if (['jul', 'aug', 'sep', 'oct', 'nov', 'dec'].includes(month)) return `Fall Semester ${year}-${String(year + 1).slice(2)}`
+  // July/August exams are summer-term courses and re-FATs from the academic year that just ended,
+  // not the upcoming Fall semester.
+  if (['jul', 'aug'].includes(month)) return `Summer Semester ${prev}-${yy}`
+  if (['sep', 'oct', 'nov', 'dec'].includes(month)) return `Fall Semester ${year}-${String(year + 1).slice(2)}`
   return `Semester ${examMonth}`
 }
 
@@ -226,6 +235,10 @@ function normSemCode(raw: string): string | null {
   if (/FALL|ODD/i.test(u)) {
     const ym = u.match(/(\d{4})[- ](\d{2})/)
     if (ym) return `Fall Semester ${ym[1]}-${ym[2]}`
+  }
+  if (/SUMMER/i.test(u)) {
+    const ym = u.match(/(\d{4})[- ](\d{2})/)
+    if (ym) return `Summer Semester ${ym[1]}-${ym[2]}`
   }
   return null
 }
@@ -274,7 +287,7 @@ function findNearestSem(label: string, sems: VtopGradeHistory[]): VtopGradeHisto
   return best
 }
 
-function parseGradeHistory($: ReturnType<typeof cheerio.load>): VtopGradeHistory[] {
+export function parseGradeHistory($: ReturnType<typeof cheerio.load>): VtopGradeHistory[] {
   let codeIdx = 1, nameIdx = 2, creditsIdx = 4, gradeIdx = 5, examMonthIdx = 6, typeIdx = -1
 
   $('table tr.tableHeader').each((_, row) => {
@@ -321,8 +334,8 @@ function parseGradeHistory($: ReturnType<typeof cheerio.load>): VtopGradeHistory
 
     if (!semGroups.has(semId)) semGroups.set(semId, { semId, semLabel, gpa: 0, credits: 0, courses: [] })
     const group = semGroups.get(semId)!
-    group.courses.push({ code, name, credits: Math.round(credits), grade: gradeChar, courseType: courseType || undefined })
-    group.credits += Math.round(credits)
+    group.courses.push({ code, name, credits, grade: gradeChar, courseType: courseType || undefined })
+    group.credits += credits
   })
 
   const result = Array.from(semGroups.values())
@@ -341,15 +354,15 @@ function parseGradeHistory($: ReturnType<typeof cheerio.load>): VtopGradeHistory
     const official = result.filter(g =>  officialSet.has(g.semLabel.toLowerCase()))
     const extra    = result.filter(g => !officialSet.has(g.semLabel.toLowerCase()))
 
-    // Move courses from extra (re-appear / supplementary) groups into the nearest official semester.
-    // Don't double-add a course that already appears there.
+    // Attach courses from extra (re-appear / supplementary) groups to the nearest official semester
+    // so analytics still sees the attempt, but flag them: they were not registered in that semester,
+    // so they must not be pre-filled into its GPA list or counted in its credit total.
     for (const ex of extra) {
       const target = findNearestSem(ex.semLabel, official) ?? official[official.length - 1]
       if (!target) continue
       for (const c of ex.courses) {
         if (!target.courses.find(tc => tc.code === c.code)) {
-          target.courses.push(c)
-          target.credits += c.credits
+          target.courses.push({ ...c, reappear: true })
         }
       }
     }
@@ -366,52 +379,89 @@ function parseGradeHistory($: ReturnType<typeof cheerio.load>): VtopGradeHistory
   return result.reverse()
 }
 
-function parseMarks($: ReturnType<typeof cheerio.load>): VtopCourseMarks[] {
-  const byCode = new Map<string, VtopCourseMarks>()
-  let curCode = ''
+// Classify a VTOP mark-title cell. Handles "CAT-1", "CAT 2", "CAT-II", "Continuous Assessment Test - I",
+// "Cycle Test 2", "FAT", "Final Assessment Test", "Internal" …
+export function classifyMarkTitle(title: string): 'cat1' | 'cat2' | 'internals' | 'fat' | 'other' {
+  const t = title.toUpperCase().replace(/\s+/g, ' ').trim()
+  const cat = t.match(/\b(?:CAT|CYCLE TEST|CONTINUOUS ASSESSMENT TEST)\s*[-–:]?\s*(II|I|2|1)\b/)
+  if (cat) return cat[1] === '1' || cat[1] === 'I' ? 'cat1' : 'cat2'
+  if (/\bFAT\b|FINAL ASSESSMENT/.test(t)) return 'fat'
+  if (t.includes('INTERNAL') || /^IA\b/.test(t) || t === 'INT') return 'internals'
+  return 'other'
+}
+
+const isNumeric = (s: string) => s !== '' && !isNaN(Number(s))
+
+export function parseMarks($: ReturnType<typeof cheerio.load>): VtopCourseMarks[] {
+  // Keyed by code + component, so an embedded course's theory and lab parts (same course code)
+  // don't overwrite each other.
+  const byKey = new Map<string, VtopCourseMarks>()
+  let curKey = ''
+  // Column positions, learned from a header row like
+  // "Sl.No. | Mark Title | Max. Mark | Weightage % | Status | Scored Mark | …" when present.
+  let titleIdx = -1
+  let scoreIdx = -1
 
   $('table tr').each((_, row) => {
-    const cells = $(row).find('td').map((_, td) => $(td).text().trim()).get()
+    const cells = $(row).find('td, th').map((_, td) => $(td).text().replace(/\s+/g, ' ').trim()).get()
+    const lower = cells.map(c => c.toLowerCase())
+
+    if (lower.some(c => c.includes('mark title')) && lower.some(c => c.includes('scored'))) {
+      titleIdx = lower.findIndex(c => c.includes('mark title'))
+      scoreIdx = lower.findIndex(c => c.includes('scored'))
+      return
+    }
 
     if ($(row).find('td[colspan]').length > 0 || cells.length === 1) {
       const txt = (cells[0] || $(row).text()).trim()
       const m = txt.match(/([A-Z]{2,5}\d{3,5}[A-Z]?)/i)
       if (m) {
-        curCode = m[1].toUpperCase()
-        if (!byCode.has(curCode)) byCode.set(curCode, {
-          courseCode: curCode,
-          courseName: txt.replace(m[1], '').replace(/[-–:]/g, '').trim(),
+        const code = m[1].toUpperCase()
+        const courseType: VtopCourseMarks['courseType'] =
+          /\b(ELA|LO)\b|EMBEDDED LAB|LAB ONLY/i.test(txt) ? 'LAB' : undefined
+        curKey = `${code}|${courseType ?? ''}`
+        if (!byKey.has(curKey)) byKey.set(curKey, {
+          courseCode: code,
+          courseName: txt.replace(m[1], '').replace(/[-–:]/g, ' ').replace(/\s+/g, ' ').trim(),
+          ...(courseType ? { courseType } : {}),
         })
       }
       return
     }
 
-    if (!curCode || cells.length < 2) return
-    const testName = cells[0].toUpperCase()
+    if (!curKey || cells.length < 2) return
+
+    // Title: header-indexed column, else the first non-numeric cell (skips a leading Sl.No).
+    const title = titleIdx >= 0 && cells[titleIdx] !== undefined
+      ? cells[titleIdx]
+      : (cells.find(c => !isNumeric(c)) ?? '')
+    const testName = title.toUpperCase()
+    if (!testName) return
     // Skip average/total rows — they pollute lab internal accumulation
     if (testName.includes('AVERAGE') || testName === 'TOTAL' || testName === 'GRAND TOTAL' || testName === 'GRADE') return
 
-    const numVals = cells.slice(1).map(parseFloat).filter(n => !isNaN(n) && n >= 0)
-    if (!numVals.length) return
-
-    const entry = byCode.get(curCode)!
-    const score = numVals[0]
-
-    if ((testName.includes('CAT') || testName.includes('CYCLE')) && (testName.includes('1') || testName.endsWith('I') || testName.endsWith('-I'))) {
-      entry.cat1 = score
-    } else if ((testName.includes('CAT') || testName.includes('CYCLE')) && (testName.includes('2') || testName.endsWith('II') || testName.endsWith('-II'))) {
-      entry.cat2 = score
-    } else if (testName.includes('INTERNAL') || testName.startsWith('IA') || testName === 'INT') {
-      entry.internals = score
-    } else if (testName.includes('FAT') || testName.includes('FINAL ASSESSMENT')) {
-      entry.fat = score
+    let score: number | undefined
+    if (scoreIdx >= 0 && isNumeric(cells[scoreIdx] ?? '')) {
+      score = Number(cells[scoreIdx])
     } else {
-      // All other rows: accumulate as lab internal components
-      entry.labInternal = (entry.labInternal ?? 0) + score
+      const after = cells.slice(cells.indexOf(title) + 1).filter(isNumeric).map(Number).filter(n => n >= 0)
+      score = after[0]
+    }
+    if (score === undefined) return
+
+    const entry = byKey.get(curKey)!
+    switch (classifyMarkTitle(title)) {
+      case 'cat1': entry.cat1 = score; break
+      case 'cat2': entry.cat2 = score; break
+      case 'internals': entry.internals = score; break
+      case 'fat': entry.fat = score; break
+      default:
+        // All other rows: accumulate as lab internal components
+        entry.labInternal = (entry.labInternal ?? 0) + score
     }
   })
 
-  return Array.from(byCode.values())
+  return Array.from(byKey.values())
 }
 
 function parseProfile($: ReturnType<typeof cheerio.load>): { name: string; cgpa: number; credits: number } {
@@ -638,7 +688,7 @@ export async function loginAndFetch(params: {
 
     if (!semesters.find(s => s.id === key)) semesters.push({ id: key, label })
     if (!coursesBySem[key]) {
-      coursesBySem[key] = h.courses.map(c => ({
+      coursesBySem[key] = h.courses.filter(c => !c.reappear).map(c => ({
         code: c.code,
         name: c.name,
         type: courseTypeToVtop(c.courseType ?? ''),

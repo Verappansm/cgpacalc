@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react'
 import { animate } from 'framer-motion'
 import { RotateCcw, Sparkles } from 'lucide-react'
-import Link from 'next/link'
 import { useStore } from '@/store/calculator-store'
 import { cn } from '@/lib/utils'
 
@@ -23,20 +22,27 @@ function AnimatedNum({ value, decimals = 2 }: { value: number; decimals?: number
 }
 
 function cgpaColor(v: number) {
-  if (v >= 9) return 'text-emerald-400'
-  if (v >= 8) return 'text-blue-400'
-  if (v >= 7) return 'text-violet-400'
-  if (v >= 6) return 'text-yellow-400'
-  return 'text-red-400'
+  if (v >= 9) return 'text-emerald-600 dark:text-emerald-400'
+  if (v >= 8) return 'text-blue-600 dark:text-blue-400'
+  if (v >= 7) return 'text-violet-600 dark:text-violet-400'
+  if (v >= 6) return 'text-yellow-700 dark:text-yellow-400'
+  return 'text-red-600 dark:text-red-400'
 }
 
 function feasibility(req: number): { label: string; color: string; bg: string } {
-  if (req > 10)   return { label: 'Not achievable',   color: 'text-red-400',     bg: 'bg-red-950/40 border-red-900/60' }
-  if (req <= 0)   return { label: 'Already achieved', color: 'text-emerald-400', bg: 'bg-emerald-950/40 border-emerald-900/60' }
-  if (req >= 9.5) return { label: 'Very difficult',   color: 'text-orange-400',  bg: 'bg-orange-950/40 border-orange-900/60' }
-  if (req >= 8.5) return { label: 'Challenging',      color: 'text-yellow-400',  bg: 'bg-yellow-950/40 border-yellow-900/60' }
-  if (req >= 7)   return { label: 'Achievable',       color: 'text-blue-400',    bg: 'bg-blue-950/40 border-blue-900/60' }
-  return { label: 'Safe target', color: 'text-emerald-400', bg: 'bg-emerald-950/40 border-emerald-900/60' }
+  if (req > 10)   return { label: 'Not achievable',   color: 'text-red-600 dark:text-red-400',     bg: 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60' }
+  if (req <= 0)   return { label: 'Already achieved', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60' }
+  if (req >= 9.5) return { label: 'Very difficult',   color: 'text-orange-600 dark:text-orange-400',  bg: 'bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900/60' }
+  if (req >= 8.5) return { label: 'Challenging',      color: 'text-yellow-700 dark:text-yellow-400',  bg: 'bg-yellow-50 dark:bg-yellow-950/40 border-yellow-200 dark:border-yellow-900/60' }
+  if (req >= 7)   return { label: 'Achievable',       color: 'text-blue-600 dark:text-blue-400',    bg: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900/60' }
+  return { label: 'Safe target', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60' }
+}
+
+// Parse a numeric field; null when empty or outside [0, max] so invalid input never reaches the math.
+function parseField(v: string, max: number): number | null {
+  if (v.trim() === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null
 }
 
 function NumberInput({
@@ -45,24 +51,32 @@ function NumberInput({
   label: string; hint?: string; vtopHint?: string; placeholder: string
   value: string; onChange: (v: string) => void; max?: number; step?: number
 }) {
+  const invalid = value.trim() !== '' && parseField(value, max) === null
+  const id = `cgpa-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`
   return (
     <div className="space-y-1.5">
       <div>
-        <label className="text-xs font-medium text-foreground">{label}</label>
+        <label htmlFor={id} className="text-xs font-medium text-foreground">{label}</label>
         {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
         {vtopHint && (
-          <p className="text-[10px] text-emerald-400/80 flex items-center gap-1 mt-0.5">
+          <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 flex items-center gap-1 mt-0.5">
             <Sparkles className="size-2.5" /> {vtopHint}
           </p>
         )}
       </div>
       <input
+        id={id}
         type="number" min={0} max={max} step={step}
         placeholder={placeholder} value={value}
         onChange={e => onChange(e.target.value)}
         onWheel={e => (e.target as HTMLInputElement).blur()}
-        className="w-full h-10 rounded-xl border border-border/60 bg-secondary/30 px-3 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 focus:bg-secondary transition-colors"
+        aria-invalid={invalid}
+        className={cn(
+          'w-full h-10 rounded-xl border bg-secondary/30 px-3 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:bg-secondary transition-colors',
+          invalid ? 'border-red-500/70 focus:border-red-500' : 'border-border/60 focus:border-primary/50',
+        )}
       />
+      {invalid && <p role="alert" className="text-[10px] text-red-600 dark:text-red-400">Enter a value from 0 to {max}</p>}
     </div>
   )
 }
@@ -86,21 +100,24 @@ export function CGPACalculator() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vtopData])
 
-  // Auto-fill credits for the current semester (timetable data, not GPA tab selection)
+  // Auto-fill credits for the current (in-progress) semester from the timetable.
+  // If the newest semester already has grades, its credits are part of "credits done" —
+  // filling them here too would double-count them, so leave the field for the user.
+  const currentSemId = vtopData?.semesters[0]?.id
+  const currentSemGraded = !!vtopData && !!currentSemId && vtopData.gradeHistory.some(h => h.semId === currentSemId)
   useEffect(() => {
-    if (!vtopData) return
-    const currentSemId = vtopData.semesters[0]?.id
-    const courses = currentSemId ? (vtopData.coursesBySem[currentSemId] ?? []) : []
+    if (!vtopData || !currentSemId || currentSemGraded) return
+    const courses = vtopData.coursesBySem[currentSemId] ?? []
     const semCredits = courses.reduce((s, c) => s + c.credits, 0)
-    if (creditsSem === '') setCgpaField('creditsSem', String(semCredits))
+    if (creditsSem === '' && semCredits > 0) setCgpaField('creditsSem', String(semCredits))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vtopData])
 
-  const cd = creditsDone !== '' ? Number(creditsDone) : null
-  const cg = cgpaSoFar   !== '' ? Number(cgpaSoFar)   : null
-  const cs = creditsSem  !== '' ? Number(creditsSem)  : null
-  const gs = gpaSem      !== '' ? Number(gpaSem)      : null
-  const tc = targetCgpa  !== '' ? Number(targetCgpa)  : null
+  const cd = parseField(creditsDone, 400)
+  const cg = parseField(cgpaSoFar, 10)
+  const cs = parseField(creditsSem, 50)
+  const gs = parseField(gpaSem, 10)
+  const tc = parseField(targetCgpa, 10)
 
   const hasCurrent = cd !== null && cg !== null && cs !== null && gs !== null && cd > 0 && cs > 0
   const finalCgpa  = hasCurrent ? (cd! * cg! + cs! * gs!) / (cd! + cs!) : null
@@ -116,7 +133,7 @@ export function CGPACalculator() {
 
       {/* VTOP autofill banner */}
       {isVtopFilled && (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-800/40 bg-emerald-950/30 px-4 py-3 text-xs text-emerald-400">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-xs text-emerald-600 dark:text-emerald-400">
           <Sparkles className="size-3.5 shrink-0" />
           <span>Credits done and CGPA auto-filled from <strong>VTOP grade history</strong>. Edit if needed.</span>
         </div>
@@ -154,16 +171,11 @@ export function CGPACalculator() {
                 value={cgpaSoFar}
                 onChange={v => setCgpaField('cgpaSoFar', v)}
               />
-              <Link
-                href="/app?tab=analytics"
-                className="mt-1 inline-flex items-center gap-0.5 text-[10px] text-primary/50 hover:text-primary transition-colors"
-              >
-              </Link>
             </div>
             <NumberInput
               label="Credits this semester *"
               hint="Exclude VITOL"
-              vtopHint={isVtopFilled ? 'From current semester (timetable)' : undefined}
+              vtopHint={isVtopFilled && !currentSemGraded ? 'From current semester (timetable)' : undefined}
               placeholder="e.g. 24"
               value={creditsSem}
               onChange={v => setCgpaField('creditsSem', v)}
@@ -231,7 +243,7 @@ export function CGPACalculator() {
             </div>
           )}
 
-          {(!creditsDone || !cgpaSoFar || !creditsSem) && (
+          {(cd === null || cg === null || cs === null) && (
             <div className="rounded-xl bg-secondary/30 border border-border/40 px-4 py-3 text-xs text-muted-foreground">
               Complete the Current CGPA section above first
             </div>

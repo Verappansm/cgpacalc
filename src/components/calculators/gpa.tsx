@@ -28,11 +28,11 @@ function AnimatedGPA({ value }: { value: number }) {
 }
 
 function gpaHex(gpa: number) {
-  if (gpa >= 9) return '#34d399'
-  if (gpa >= 8) return '#60a5fa'
-  if (gpa >= 7) return '#a78bfa'
-  if (gpa >= 6) return '#facc15'
-  return '#f87171'
+  if (gpa >= 9) return '#10b981'
+  if (gpa >= 8) return '#3b82f6'
+  if (gpa >= 7) return '#8b5cf6'
+  if (gpa >= 6) return '#ca8a04'
+  return '#ef4444'
 }
 function gpaLabel(gpa: number) {
   if (gpa >= 9.5) return "You're insane — too good"
@@ -85,7 +85,9 @@ export function GPACalculator() {
   }, [selectedSemId, vtopData])
 
   // Only count rows that have a credit value selected
-  const valid       = rows.filter(r => r.credits !== '' && Number(r.credits) > 0)
+  // Only count rows with a credit value in a sane range (VIT courses carry 1–10 credits)
+  const valid       = rows.filter(r => r.credits !== '' && Number(r.credits) > 0 && Number(r.credits) <= 10)
+  const badCredits  = rows.some(r => r.credits !== '' && !(Number(r.credits) > 0 && Number(r.credits) <= 10))
   const totalCredits = valid.reduce((s, r) => s + Number(r.credits), 0)
   const weighted     = valid.reduce((s, r) => s + Number(r.credits) * (GRADE_POINTS[r.grade as Grade] ?? 0), 0)
   const gpa          = totalCredits > 0 ? weighted / totalCredits : null
@@ -111,12 +113,13 @@ export function GPACalculator() {
         >
           <div className="flex items-center justify-between px-4 py-3 border-b border-border/60">
             <p className="text-sm font-semibold">Semester</p>
-            <span className="text-[10px] bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 px-2 py-0.5 rounded-full font-medium">
+            <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 px-2 py-0.5 rounded-full font-medium">
               VTOP synced
             </span>
           </div>
           <div className="p-3 relative">
             <select
+              aria-label="Semester"
               value={selectedSemId ?? ''}
               onChange={e => setSelectedSemId(e.target.value || null)}
               className="w-full h-10 appearance-none rounded-xl border border-border/60 bg-secondary/30 px-3 pr-8 text-sm text-foreground focus:outline-none focus:border-primary/50 transition-colors cursor-pointer"
@@ -145,7 +148,7 @@ export function GPACalculator() {
         >
           <div className="flex items-center gap-6">
             <div className="relative shrink-0">
-              <ProgressRing value={gpa} max={10} size={100} strokeWidth={7} color={gpaHex(gpa)} />
+              <ProgressRing value={gpa} max={10} size={100} strokeWidth={7} color={gpaHex(gpa)} label={`GPA ${gpa.toFixed(2)} out of 10`} />
               <div className="absolute inset-0 flex items-center justify-center">
                 <div className="text-center" style={{ transform: 'rotate(90deg)' }}>
                   <p className="text-xl font-black tabular-nums leading-none" style={{ color: gpaHex(gpa) }}>
@@ -176,7 +179,7 @@ export function GPACalculator() {
               {valid.map(r => {
                 const g = r.grade as Grade
                 const contribution = Number(r.credits) * (GRADE_POINTS[g] ?? 0)
-                const share = totalCredits > 0 ? (contribution / weighted) * 100 : 0
+                const share = weighted > 0 ? (contribution / weighted) * 100 : 0
                 return (
                   <div key={r.id} className="flex items-center gap-3 text-xs">
                     <span className={cn('font-black w-4 text-center text-sm', GRADE_CONFIG[g]?.color)}>{g}</span>
@@ -257,6 +260,8 @@ export function GPACalculator() {
                 {isVtopMode ? (
                   <input
                     type="number" min={1} max={10} placeholder="4"
+                    aria-label={`Credits for ${row.name || row.code || 'course'}`}
+                    aria-invalid={row.credits !== '' && !(Number(row.credits) > 0 && Number(row.credits) <= 10)}
                     value={row.credits}
                     onChange={e => updateRow(row.id, 'credits', e.target.value)}
                     onWheel={e => (e.target as HTMLInputElement).blur()}
@@ -264,6 +269,7 @@ export function GPACalculator() {
                   />
                 ) : (
                   <select
+                    aria-label="Credits"
                     value={row.credits}
                     onChange={e => updateRow(row.id, 'credits', e.target.value)}
                     className="h-9 w-full rounded-xl border border-border/60 bg-secondary/30 px-2 text-sm text-center text-foreground focus:outline-none focus:border-primary/50 transition-colors cursor-pointer appearance-none"
@@ -277,6 +283,7 @@ export function GPACalculator() {
 
                 {/* Grade */}
                 <select
+                  aria-label={`Grade for ${row.name || row.code || 'course'}`}
                   value={row.grade}
                   onChange={e => updateRow(row.id, 'grade', e.target.value)}
                   className={cn(
@@ -285,6 +292,13 @@ export function GPACalculator() {
                     'border-border/60',
                   )}
                 >
+                  {/* VTOP can return grades outside S–F (e.g. N = absent). Show them as-is so the
+                      dropdown matches what is actually counted (0 points). */}
+                  {!GRADES.includes(row.grade as Grade) && (
+                    <option value={row.grade} className="bg-card text-foreground font-bold">
+                      {row.grade} — 0 pts
+                    </option>
+                  )}
                   {GRADES.map(g => (
                     <option key={g} value={g} className="bg-card text-foreground font-bold">
                       {g} — {GRADE_POINTS[g]} pts
@@ -294,9 +308,10 @@ export function GPACalculator() {
 
                 {/* Remove */}
                 <button
+                  aria-label="Remove row"
                   onClick={() => removeRow(row.id)}
                   disabled={rows.length === 1}
-                  className="h-8 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-950/30 transition-colors disabled:opacity-30"
+                  className="h-8 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors disabled:opacity-30"
                 >
                   <Trash2 className="size-3.5" />
                 </button>
@@ -304,6 +319,12 @@ export function GPACalculator() {
             ))}
           </AnimatePresence>
         </div>
+
+        {badCredits && (
+          <p role="alert" className="px-4 pb-3 text-[11px] text-red-600 dark:text-red-400">
+            Credits must be between 1 and 10 — rows outside that range are ignored.
+          </p>
+        )}
 
         <div className="flex items-center gap-2 px-3 pb-3 border-t border-border/60 pt-3">
           <button

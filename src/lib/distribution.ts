@@ -63,9 +63,11 @@ export function computeGradeBands(mean: number, sigma: number): GradeBand[] {
   ]
 }
 
+// Bands are ordered S → F. Use lower thresholds only, so fractional marks (e.g. 89.5) can't fall
+// into the gap between integer band edges, and bands that collapse when σ is tiny are skipped.
 export function gradeForMark(mark: number, bands: GradeBand[]): Grade {
   for (const b of bands) {
-    if (mark >= b.min && mark <= b.max) return b.grade
+    if (b.max >= b.min && mark >= b.min) return b.grade
   }
   return 'F'
 }

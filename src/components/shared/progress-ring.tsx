@@ -26,6 +26,9 @@ export function ProgressRing({
 
   return (
     <svg
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}

@@ -7,6 +7,7 @@ import { GPACalculator } from '@/components/calculators/gpa'
 import { CGPACalculator } from '@/components/calculators/cgpa'
 import { GradePredictor } from '@/components/calculators/grade-predictor'
 import { Analytics } from '@/components/calculators/analytics'
+import { toTabId } from '@/lib/constants'
 
 const variants = {
   enter: { opacity: 0, y: 12 },
@@ -16,7 +17,7 @@ const variants = {
 
 function AppContent() {
   const params = useSearchParams()
-  const tab = params.get('tab') ?? 'gpa'
+  const tab = toTabId(params.get('tab'))
 
   return (
     <AnimatePresence mode="wait">

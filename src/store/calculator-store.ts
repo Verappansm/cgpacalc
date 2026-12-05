@@ -51,12 +51,13 @@ type GradeState = {
   maxInt: string
   minInt: string
   classSize: string
-  extSlider: number   // user's FAT marks (0-100)
+  extSlider: number   // simulated FAT marks (0-100) used while the FAT hasn't happened yet
+  theoryFat: string   // actual theory FAT marks out of 100 (when fatExamDone)
   fatAvg: string      // class FAT average out of 100 (when fatExamDone)
   fatExamDone: boolean
   labInternalTotal: string  // lab: sum of internal components, out of 60
   labFat: string            // lab: FAT marks out of 100
-  selectedGradeCode: string | null
+  selectedGradeCode: string | null  // "<courseCode>|<THEORY|LAB>"
   setGradeField: (
     field: keyof Omit<GradeState, 'setGradeField' | 'resetGrade' | 'setExtSlider' | 'setSelectedGradeCode' | 'fatExamDone' | 'setFatExamDone'>,
     value: string,
@@ -84,6 +85,18 @@ type VtopState = {
 
 type Store = GPAState & CGPAState & GradeState & VtopState
 
+const gradeDefaults = () => ({
+  cat1: '', cat2: '', internals: '',
+  cat1Avg: '', cat2Avg: '', internalAvg: '',
+  maxInt: '', minInt: '', classSize: '65',
+  extSlider: 60, theoryFat: '',
+  fatAvg: '', fatExamDone: false,
+  labInternalTotal: '', labFat: '',
+  selectedGradeCode: null as string | null,
+})
+
+const cgpaDefaults = () => ({ creditsDone: '', cgpaSoFar: '', creditsSem: '', gpaSem: '', targetCgpa: '' })
+
 const defaultRow = (): CourseRow => ({
   id: Date.now().toString() + Math.random().toString(36).slice(2),
   code: '',
@@ -109,30 +122,17 @@ export const useStore = create<Store>()(
       resetGPA: () => set({ rows: Array.from({ length: 7 }, defaultRow), selectedSemId: null }),
 
       // ── CGPA ─────────────────────────────────────────────────────────────
-      creditsDone: '', cgpaSoFar: '', creditsSem: '', gpaSem: '', targetCgpa: '',
+      ...cgpaDefaults(),
       setCgpaField: (field, value) => set({ [field]: value } as Partial<Store>),
-      resetCGPA: () => set({ creditsDone: '', cgpaSoFar: '', creditsSem: '', gpaSem: '', targetCgpa: '' }),
+      resetCGPA: () => set(cgpaDefaults()),
 
       // ── Grade Predictor ───────────────────────────────────────────────────
-      cat1: '', cat2: '', internals: '',
-      cat1Avg: '', cat2Avg: '', internalAvg: '',
-      maxInt: '', minInt: '', classSize: '65',
-      extSlider: 60,
-      fatAvg: '', fatExamDone: false,
-      labInternalTotal: '', labFat: '',
-      selectedGradeCode: null,
+      ...gradeDefaults(),
       setGradeField: (field, value) => set({ [field]: value } as Partial<Store>),
       setExtSlider: (value) => set({ extSlider: value }),
       setFatExamDone: (v) => set({ fatExamDone: v }),
       setSelectedGradeCode: (code) => set({ selectedGradeCode: code }),
-      resetGrade: () => set({
-        cat1: '', cat2: '', internals: '',
-        cat1Avg: '', cat2Avg: '', internalAvg: '',
-        maxInt: '', minInt: '', classSize: '65', extSlider: 60,
-        fatAvg: '', fatExamDone: false,
-        labInternalTotal: '', labFat: '',
-        selectedGradeCode: null,
-      }),
+      resetGrade: () => set(gradeDefaults()),
 
       // ── VTOP (not persisted via partialize) ───────────────────────────────
       vtopData: null,
@@ -146,13 +146,8 @@ export const useStore = create<Store>()(
         vtopData: null, vtopConnected: false, vtopError: null,
         // Reset all calculator state so VTOP-filled data is wiped
         rows: Array.from({ length: 7 }, defaultRow), selectedSemId: null,
-        creditsDone: '', cgpaSoFar: '', creditsSem: '', gpaSem: '', targetCgpa: '',
-        cat1: '', cat2: '', internals: '',
-        cat1Avg: '', cat2Avg: '', internalAvg: '',
-        maxInt: '', minInt: '', classSize: '65', extSlider: 60,
-        fatAvg: '', fatExamDone: false,
-        labInternalTotal: '', labFat: '',
-        selectedGradeCode: null,
+        ...cgpaDefaults(),
+        ...gradeDefaults(),
       }),
     }),
     {
@@ -185,6 +180,7 @@ export const useStore = create<Store>()(
         minInt: state.minInt,
         classSize: state.classSize,
         extSlider: state.extSlider,
+        theoryFat: state.theoryFat,
         fatAvg: state.fatAvg,
         fatExamDone: state.fatExamDone,
         labInternalTotal: state.labInternalTotal,

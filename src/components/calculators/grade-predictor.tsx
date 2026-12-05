@@ -5,7 +5,7 @@ import {
   AreaChart, Area, XAxis, YAxis, ReferenceLine,
   ResponsiveContainer, Tooltip,
 } from 'recharts'
-import { AlertTriangle, Info, RotateCcw, ChevronUp, ChevronDown, Sparkles, FlaskConical, BookOpen } from 'lucide-react'
+import { AlertTriangle, Info, RotateCcw, ChevronUp, Sparkles, FlaskConical, BookOpen } from 'lucide-react'
 import { useStore } from '@/store/calculator-store'
 import { GRADE_CONFIG, type Grade } from '@/lib/constants'
 import {
@@ -13,6 +13,31 @@ import {
   fallbackSigma, estimateSigma, getD2, type GradeBand,
 } from '@/lib/distribution'
 import { cn } from '@/lib/utils'
+import type { VtopCourse, VtopCourseMarks } from '@/lib/vtop-types'
+
+// Parse a numeric field; null when empty or outside [0, max] so invalid input never reaches the math.
+function parseField(v: string, max: number): number | null {
+  if (v.trim() === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : null
+}
+
+// Many VIT courses require a minimum FAT score to pass regardless of the relative grade.
+// 40/100 is the common threshold; it is shown as a warning, not applied as a hard rule.
+const FAT_MIN_WARN = 40
+
+const courseKey = (c: { code: string; type: string }) => `${c.code}|${c.type}`
+
+// Embedded courses can share one code for their theory and lab parts. Prefer the marks entry for
+// the matching component, then fall back to any entry with that code.
+function findMarks(all: VtopCourseMarks[], course: Pick<VtopCourse, 'code' | 'type'>) {
+  const sameCode = all.filter(m => m.courseCode === course.code)
+  const wantLab = course.type === 'LAB'
+  return sameCode.find(m => (m.courseType === 'LAB') === wantLab) ?? sameCode[0]
+}
+
+const SLIDER_BG = (v: number) =>
+  `linear-gradient(to right, var(--primary) 0%, var(--primary) ${v}%, var(--border) ${v}%, var(--border) 100%)`
 
 type ChartPoint = { x: number; totalCurve: number } & Partial<Record<Grade, number>>
 
@@ -88,31 +113,39 @@ function Num({ label, hint, vtopHint, placeholder, value, onChange, max, step = 
   label: string; hint?: string; vtopHint?: string; placeholder: string
   value: string; onChange: (v: string) => void; max: number; step?: number; disabled?: boolean
 }) {
+  const invalid = value.trim() !== '' && parseField(value, max) === null
+  const id = `gp-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`
   return (
     <div className="space-y-1.5">
       <div>
-        <label className="text-xs font-medium">{label}</label>
+        <label htmlFor={id} className="text-xs font-medium">{label}</label>
         {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
         {vtopHint && (
-          <p className="text-[10px] text-emerald-400/80 flex items-center gap-1 mt-0.5">
+          <p className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 flex items-center gap-1 mt-0.5">
             <Sparkles className="size-2.5" /> {vtopHint}
           </p>
         )}
       </div>
       <input
+        id={id}
         type="number" min={0} max={max} step={step}
         placeholder={placeholder} value={value}
         onChange={e => onChange(e.target.value)}
         onWheel={e => (e.target as HTMLInputElement).blur()}
         disabled={disabled}
-        className="w-full h-10 rounded-xl border border-border/60 bg-secondary/30 px-3 text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 focus:bg-secondary transition-colors disabled:opacity-50"
+        aria-invalid={invalid}
+        className={cn(
+          'w-full h-10 rounded-xl border bg-secondary/30 px-3 text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:bg-secondary transition-colors disabled:opacity-50',
+          invalid ? 'border-red-500/70 focus:border-red-500' : 'border-border/60 focus:border-primary/50',
+        )}
       />
+      {invalid && <p role="alert" className="text-[10px] text-red-600 dark:text-red-400">0 – {max}</p>}
     </div>
   )
 }
 
 function ScaleHint({ raw, from, to }: { raw: string; from: number; to: number }) {
-  if (!raw) return null
+  if (parseField(raw, from) === null) return null
   return <p className="text-[11px] text-muted-foreground mt-1 tabular-nums">→ {((Number(raw) / from) * to).toFixed(2)} / {to}</p>
 }
 
@@ -120,6 +153,8 @@ function Toggle({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
   return (
     <button
       onClick={onToggle}
+      role="switch"
+      aria-checked={on}
       className={cn(
         'flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors',
         on
@@ -152,7 +187,7 @@ export function GradePredictor() {
   const {
     cat1, cat2, internals, cat1Avg, cat2Avg, internalAvg,
     maxInt, minInt, classSize,
-    extSlider, fatAvg, fatExamDone,
+    extSlider, theoryFat, fatAvg, fatExamDone,
     labInternalTotal, labFat,
     selectedGradeCode, setSelectedGradeCode,
     setGradeField, setExtSlider, setFatExamDone, resetGrade,
@@ -170,40 +205,47 @@ export function GradePredictor() {
     const timetableCodes = new Set(timetableCourses.map(c => c.code))
     const marksOnly = vtopData.currentSemMarks
       .filter(m => !timetableCodes.has(m.courseCode))
-      .map(m => ({
+      .map((m): VtopCourse => ({
         code: m.courseCode,
         name: m.courseName || m.courseCode,
-        type: 'THEORY' as const,
+        type: m.courseType === 'LAB' ? 'LAB' : 'THEORY',
         credits: 0,
         faculty: '',
       }))
-    return [...timetableCourses, ...marksOnly]
+    // De-duplicate on code + component (an embedded course can list its theory and lab parts separately)
+    const seen = new Set<string>()
+    return [...timetableCourses, ...marksOnly].filter(c => {
+      const k = courseKey(c)
+      if (seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
   }, [vtopData])
 
-  const selectedCourse = allCourses.find(c => c.code === selectedGradeCode)
+  const selectedCourse = allCourses.find(c => courseKey(c) === selectedGradeCode)
   const isLabMode = selectedCourse ? selectedCourse.type === 'LAB' : manualMode === 'LAB'
   const hasVtopMarks = vtopConnected && vtopData && vtopData.currentSemMarks.length > 0
 
   // Auto-fill marks when a course is selected
   useEffect(() => {
-    if (!selectedGradeCode || !vtopData) return
-    const marks = vtopData.currentSemMarks.find(m => m.courseCode === selectedGradeCode)
+    if (!selectedCourse || !vtopData) return
+    const marks = findMarks(vtopData.currentSemMarks, selectedCourse)
     if (!marks) return
 
-    const isCourse = selectedCourse?.type === 'LAB'
-    if (isCourse) {
+    if (selectedCourse.type === 'LAB') {
       if (marks.labInternal !== undefined && marks.labInternal > 0) {
-        setGradeField('labInternalTotal', String(Math.round(marks.labInternal)))
+        setGradeField('labInternalTotal', String(Math.min(60, Math.round(marks.labInternal * 10) / 10)))
       }
       if (marks.fat !== undefined) {
         setGradeField('labFat', String(marks.fat))
+        setFatExamDone(true)
       }
     } else {
       if (marks.cat1 !== undefined) setGradeField('cat1', String(marks.cat1))
       if (marks.cat2 !== undefined) setGradeField('cat2', String(marks.cat2))
       if (marks.internals !== undefined) setGradeField('internals', String(marks.internals))
       if (marks.fat !== undefined) {
-        setExtSlider(marks.fat)
+        setGradeField('theoryFat', String(marks.fat))
         setFatExamDone(true)
       }
     }
@@ -211,24 +253,30 @@ export function GradePredictor() {
   }, [selectedGradeCode, vtopData])
 
   // ── Theory math ───────────────────────────────────────────────────────────
-  const cat1s  = cat1      !== '' ? (Number(cat1) / 50) * 15 : null
-  const cat2s  = cat2      !== '' ? (Number(cat2) / 50) * 15 : null
-  const ints   = internals !== '' ? Number(internals) : null
+  const c1 = parseField(cat1, 50), c2 = parseField(cat2, 50)
+  const cat1s  = c1 !== null ? (c1 / 50) * 15 : null
+  const cat2s  = c2 !== null ? (c2 / 50) * 15 : null
+  const ints   = parseField(internals, 30)
   const intTotal = cat1s !== null && cat2s !== null && ints !== null ? cat1s + cat2s + ints : null
-  const fatContrib   = (extSlider / 100) * 40
-  const studentTotal = intTotal !== null ? Math.max(0, Math.min(100, Math.round(intTotal + fatContrib))) : null
+  // FAT: the actual mark once the exam is done, otherwise the simulation slider
+  const fatScore     = fatExamDone ? parseField(theoryFat, 100) : extSlider
+  const fatContrib   = fatScore !== null ? (fatScore / 100) * 40 : null
+  const studentTotal = intTotal !== null && fatContrib !== null
+    ? Math.max(0, Math.min(100, Math.round(intTotal + fatContrib))) : null
 
-  const cat1AvgS  = cat1Avg     !== '' ? (Number(cat1Avg) / 50) * 15 : null
-  const cat2AvgS  = cat2Avg     !== '' ? (Number(cat2Avg) / 50) * 15 : null
-  const intAvgN   = internalAvg !== '' ? Number(internalAvg) : null
+  const a1 = parseField(cat1Avg, 50), a2 = parseField(cat2Avg, 50)
+  const cat1AvgS  = a1 !== null ? (a1 / 50) * 15 : null
+  const cat2AvgS  = a2 !== null ? (a2 / 50) * 15 : null
+  const intAvgN   = parseField(internalAvg, 30)
   const classIntMean = cat1AvgS !== null && cat2AvgS !== null && intAvgN !== null
     ? cat1AvgS + cat2AvgS + intAvgN : null
 
   // FAT average: when exam done use entered value; otherwise estimate from class internals.
   // Estimation: FAT class mean ≈ internal class mean × (40/60) × 0.88
   // (slight regression to mean — finals are typically harder than internals)
-  const fatAvgContrib = fatExamDone && fatAvg !== ''
-    ? (Number(fatAvg) / 100) * 40
+  const fatAvgN = parseField(fatAvg, 100)
+  const fatAvgContrib = fatExamDone && fatAvgN !== null
+    ? (fatAvgN / 100) * 40
     : classIntMean !== null
       ? classIntMean * (40 / 60) * 0.88
       : null
@@ -236,17 +284,18 @@ export function GradePredictor() {
   const classTotalMean = classIntMean !== null && fatAvgContrib !== null
     ? classIntMean + fatAvgContrib : null
 
-  const n = classSize !== '' ? Math.max(2, Number(classSize)) : 65
+  const n = Math.max(2, parseField(classSize, 300) ?? 65)
   const d2val = getD2(n)
+
+  const hi = parseField(maxInt, 60), lo = parseField(minInt, 60)
+  const rangeInvalid = hi !== null && lo !== null && hi <= lo
+  const useRange = hi !== null && lo !== null && !rangeInvalid
 
   const sigma = useMemo(() => {
     if (classTotalMean === null) return null
-    if (maxInt !== '' && minInt !== '') {
-      return estimateSigma(Number(maxInt), Number(minInt), n)
-    }
+    if (useRange) return estimateSigma(hi!, lo!, n)
     return fallbackSigma(classTotalMean)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [classTotalMean, maxInt, minInt, n])
+  }, [classTotalMean, useRange, hi, lo, n])
 
   const bands = useMemo(() =>
     classTotalMean !== null && sigma !== null ? computeGradeBands(classTotalMean, sigma) : null,
@@ -256,7 +305,10 @@ export function GradePredictor() {
   const classPercentile  = classTotalMean !== null && sigma !== null && studentTotal !== null
     ? percentile(studentTotal, classTotalMean, sigma) : null
   const nextInfo         = bands && studentTotal !== null ? marksForNextGrade(studentTotal, bands) : null
-  const extForNextGrade  = nextInfo?.marksNeeded ? Math.ceil((nextInfo.marksNeeded / 40) * 100) : null
+  // FAT score (out of 100) needed for the next grade = current FAT + the extra total marks ÷ 0.4.
+  // Only meaningful while the FAT is still a simulation.
+  const extForNextGrade  = !fatExamDone && fatScore !== null && nextInfo?.marksNeeded
+    ? Math.ceil(fatScore + (nextInfo.marksNeeded / 40) * 100) : null
 
   const chartData = useMemo((): ChartPoint[] => {
     if (!classTotalMean || !sigma || !bands) return []
@@ -268,15 +320,13 @@ export function GradePredictor() {
   }, [classTotalMean, sigma, bands])
 
   // ── Lab math ──────────────────────────────────────────────────────────────
-  const labInt       = labInternalTotal !== '' ? Number(labInternalTotal) : null
-  const labFatScaled = labFat !== '' ? (Number(labFat) / 100) * 40 : null
-  const labTotal     = labInt !== null && labFatScaled !== null
-    ? Math.round(Math.max(0, Math.min(100, labInt + labFatScaled)))
-    : labInt !== null
-      ? Math.round(Math.max(0, Math.min(100, labInt + fatContrib)))  // use slider when fat not entered
-      : null
+  // FAT source follows the toggle: actual marks when "FAT completed" is on, the slider otherwise.
+  const labInt       = parseField(labInternalTotal, 60)
+  const labFatActual = fatExamDone ? parseField(labFat, 100) : extSlider
+  const labTotal     = labInt !== null && labFatActual !== null
+    ? Math.round(Math.max(0, Math.min(100, labInt + (labFatActual / 100) * 40)))
+    : null
   const labPredictedGrade = labTotal !== null ? labGradeForTotal(labTotal) : null
-  const labFatActual = labFat !== '' ? Number(labFat) : extSlider
 
   const isStep1Done  = intTotal !== null
   const isStep2Done  = classTotalMean !== null
@@ -286,10 +336,10 @@ export function GradePredictor() {
     <div className="space-y-4">
 
       {/* Under construction banner */}
-      <div className="flex items-center gap-2.5 rounded-2xl border border-yellow-800/50 bg-yellow-950/30 px-4 py-3 text-xs text-yellow-400">
+      <div className="flex items-center gap-2.5 rounded-2xl border border-yellow-200 dark:border-yellow-800/50 bg-yellow-50 dark:bg-yellow-950/30 px-4 py-3 text-xs text-yellow-700 dark:text-yellow-400">
         <AlertTriangle className="size-3.5 shrink-0" />
         <span className="font-medium">Under construction</span>
-        <span className="text-yellow-400/70">— grade predictor is experimental and may not reflect actual VIT grading.</span>
+        <span className="text-yellow-700/70 dark:text-yellow-400/70">— grade predictor is experimental and may not reflect actual VIT grading.</span>
       </div>
 
       {/* Course selector (VTOP connected) */}
@@ -297,12 +347,13 @@ export function GradePredictor() {
         <div className="rounded-2xl border border-border bg-card overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-border/60">
             <p className="text-sm font-semibold">Select Course</p>
-            <span className="text-[10px] bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 px-2 py-0.5 rounded-full font-medium">
+            <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 px-2 py-0.5 rounded-full font-medium">
               VTOP synced
             </span>
           </div>
           <div className="p-3">
             <select
+              aria-label="Course"
               value={selectedGradeCode ?? ''}
               onChange={e => { resetGrade(); setSelectedGradeCode(e.target.value || null) }}
               className="w-full h-10 appearance-none rounded-xl border border-border/60 bg-secondary/30 px-3 pr-8 text-sm text-foreground focus:outline-none focus:border-primary/50 transition-colors cursor-pointer"
@@ -311,21 +362,21 @@ export function GradePredictor() {
               {allCourses.filter(c => c.type === 'THEORY').length > 0 && (
                 <optgroup label="Theory">
                   {allCourses.filter(c => c.type === 'THEORY').map(c => (
-                    <option key={c.code} value={c.code}>{c.code} — {c.name}</option>
+                    <option key={courseKey(c)} value={courseKey(c)}>{c.code} — {c.name}</option>
                   ))}
                 </optgroup>
               )}
               {allCourses.filter(c => c.type === 'LAB').length > 0 && (
                 <optgroup label="Lab">
                   {allCourses.filter(c => c.type === 'LAB').map(c => (
-                    <option key={c.code} value={c.code}>{c.code} — {c.name}</option>
+                    <option key={courseKey(c)} value={courseKey(c)}>{c.code} — {c.name}</option>
                   ))}
                 </optgroup>
               )}
             </select>
             {hasVtopMarks && selectedGradeCode && (
               <p className="mt-2 text-[11px] text-muted-foreground flex items-center gap-1">
-                <Sparkles className="size-3 text-emerald-400" /> Your marks auto-filled from VTOP — edit if needed
+                <Sparkles className="size-3 text-emerald-600 dark:text-emerald-400" /> Your marks auto-filled from VTOP — edit if needed
               </p>
             )}
           </div>
@@ -340,6 +391,7 @@ export function GradePredictor() {
             if (selectedGradeCode) setSelectedGradeCode(null)
             resetGrade()
           }}
+          aria-pressed={!isLabMode}
           className={cn('flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors',
             !isLabMode
               ? 'border-primary/40 bg-primary/10 text-primary'
@@ -353,6 +405,7 @@ export function GradePredictor() {
             if (selectedGradeCode) setSelectedGradeCode(null)
             resetGrade()
           }}
+          aria-pressed={isLabMode}
           className={cn('flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors',
             isLabMode
               ? 'border-primary/40 bg-primary/10 text-primary'
@@ -401,7 +454,7 @@ export function GradePredictor() {
           </SectionCard>
 
           {/* Lab FAT */}
-          <SectionCard num={2} title="FAT exam (End Semester)" sub="Out of 100 — contributes 40 marks to your total" complete={labFat !== '' || extSlider > 0}>
+          <SectionCard num={2} title="FAT exam (End Semester)" sub="Out of 100 — contributes 40 marks to your total" complete={labFatActual !== null}>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <Toggle
@@ -434,7 +487,8 @@ export function GradePredictor() {
                     value={extSlider}
                     onChange={e => setExtSlider(Number(e.target.value))}
                     className="vit-slider w-full"
-                    style={{ background: `linear-gradient(to right, oklch(0.62 0.19 238) 0%, oklch(0.62 0.19 238) ${extSlider}%, oklch(0.22 0 0) ${extSlider}%, oklch(0.22 0 0) 100%)` }}
+                    aria-label="Expected FAT marks"
+                    style={{ background: SLIDER_BG(extSlider) }}
                   />
                 </div>
               )}
@@ -447,7 +501,7 @@ export function GradePredictor() {
                   </div>
                   <div className="rounded-xl bg-secondary/30 border border-border/40 p-3">
                     <p className="text-[11px] text-muted-foreground">FAT</p>
-                    <p className="text-lg font-bold tabular-nums">{((labFatActual / 100) * 40).toFixed(1)}</p>
+                    <p className="text-lg font-bold tabular-nums">{labFatActual !== null ? ((labFatActual / 100) * 40).toFixed(1) : '—'}</p>
                     <p className="text-[10px] text-muted-foreground">/ 40</p>
                   </div>
                   <div className="rounded-xl bg-primary/10 border border-primary/20 p-3">
@@ -469,6 +523,12 @@ export function GradePredictor() {
                   <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-2">Predicted grade</p>
                   <p className={cn('text-7xl font-black', GRADE_CONFIG[labPredictedGrade].color)}>{labPredictedGrade}</p>
                   <p className="text-sm text-muted-foreground mt-1">{GRADE_CONFIG[labPredictedGrade].label} · total {labTotal} / 100</p>
+                  {labFatActual !== null && labFatActual < FAT_MIN_WARN && (
+                    <p role="alert" className="mt-3 flex items-start gap-1.5 text-xs text-orange-700 dark:text-orange-400">
+                      <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
+                      FAT below {FAT_MIN_WARN}/100 — VIT courses usually set a minimum FAT score, and falling short can mean an F regardless of this prediction. Check your course rules.
+                    </p>
+                  )}
                 </div>
                 <div className="flex-1 space-y-1">
                   {LAB_THRESHOLDS.map(t => {
@@ -534,7 +594,7 @@ export function GradePredictor() {
               <Toggle
                 on={fatExamDone}
                 onToggle={() => {
-                  if (fatExamDone) setExtSlider(60)
+                  if (fatExamDone) setGradeField('theoryFat', '')
                   setFatExamDone(!fatExamDone)
                 }}
                 label="FAT exam completed"
@@ -546,8 +606,8 @@ export function GradePredictor() {
                   hint="out of 100"
                   vtopHint={hasVtopMarks && selectedGradeCode ? 'From VTOP if published' : undefined}
                   placeholder="e.g. 68"
-                  value={String(extSlider)}
-                  onChange={v => setExtSlider(Number(v))}
+                  value={theoryFat}
+                  onChange={v => setGradeField('theoryFat', v)}
                   max={100} step={0.5}
                 />
               ) : (
@@ -561,7 +621,8 @@ export function GradePredictor() {
                     value={extSlider}
                     onChange={e => setExtSlider(Number(e.target.value))}
                     className="vit-slider w-full"
-                    style={{ background: `linear-gradient(to right, oklch(0.62 0.19 238) 0%, oklch(0.62 0.19 238) ${extSlider}%, oklch(0.22 0 0) ${extSlider}%, oklch(0.22 0 0) 100%)` }}
+                    aria-label="Expected FAT marks"
+                    style={{ background: SLIDER_BG(extSlider) }}
                   />
                   <div className="flex justify-between text-[10px] text-muted-foreground">
                     <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
@@ -578,12 +639,12 @@ export function GradePredictor() {
                   </div>
                   <div className="rounded-xl bg-secondary/30 border border-border/40 p-3">
                     <p className="text-[11px] text-muted-foreground">FAT</p>
-                    <p className="text-lg font-bold tabular-nums">{fatContrib.toFixed(1)}</p>
+                    <p className="text-lg font-bold tabular-nums">{fatContrib !== null ? fatContrib.toFixed(1) : '—'}</p>
                     <p className="text-[10px] text-muted-foreground">/ 40</p>
                   </div>
                   <div className="rounded-xl bg-primary/10 border border-primary/20 p-3">
                     <p className="text-[11px] text-muted-foreground">Total</p>
-                    <p className="text-lg font-black tabular-nums text-primary">{studentTotal}</p>
+                    <p className="text-lg font-black tabular-nums text-primary">{studentTotal ?? '—'}</p>
                     <p className="text-[10px] text-muted-foreground">/ 100</p>
                   </div>
                 </div>
@@ -660,11 +721,16 @@ export function GradePredictor() {
                   <Num label="Lowest internal total"  hint="out of 60" placeholder="25"
                     value={minInt} onChange={v => setGradeField('minInt', v)} max={60} />
                 </div>
+                {rangeInvalid && (
+                  <p role="alert" className="mt-2 text-[11px] text-red-600 dark:text-red-400">
+                    Highest must be greater than lowest — range ignored, using the fallback σ.
+                  </p>
+                )}
                 {sigma !== null && classTotalMean !== null && (
                   <div className="mt-2 flex items-start gap-2 rounded-xl bg-secondary/30 border border-border/40 px-3 py-2 text-[11px] text-muted-foreground">
                     <Info className="size-3.5 mt-0.5 shrink-0 text-primary/70" />
                     <span>
-                      {maxInt && minInt
+                      {useRange
                         ? `σ = ${sigma.toFixed(2)} — from internal range ÷ d₂(${Math.round(n)}) = ${d2val.toFixed(3)} × ρ-scale ${Math.sqrt(1 + (40 / 60) ** 2 + 2 * 0.7 * (40 / 60)).toFixed(3)}`
                         : `σ = ${sigma.toFixed(2)} — fallback: 18% of class mean (enter score range above for better accuracy)`}
                     </span>
@@ -714,7 +780,13 @@ export function GradePredictor() {
                     </div>
                   )}
                   {!nextInfo?.nextGrade && (
-                    <p className="mt-3 text-xs text-emerald-400 font-medium">You&apos;re at the highest grade — excellent work.</p>
+                    <p className="mt-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium">You&apos;re at the highest grade — excellent work.</p>
+                  )}
+                  {fatScore !== null && fatScore < FAT_MIN_WARN && (
+                    <p role="alert" className="mt-3 flex items-start gap-1.5 text-xs text-orange-700 dark:text-orange-400">
+                      <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
+                      FAT below {FAT_MIN_WARN}/100 — VIT courses usually set a minimum FAT score, and falling short can mean an F regardless of this prediction. Check your course rules.
+                    </p>
                   )}
                 </div>
               </div>
@@ -730,16 +802,16 @@ export function GradePredictor() {
                 <div className="px-2 py-4">
                   <ResponsiveContainer width="100%" height={180}>
                     <AreaChart data={chartData} margin={{ top: 4, right: 8, left: 8, bottom: 4 }}>
-                      <XAxis dataKey="x" type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: '#555' }} tickLine={false} axisLine={false} interval={9} />
+                      <XAxis dataKey="x" type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} interval={9} />
                       <YAxis hide />
                       <Tooltip content={<BellTooltip />} />
                       {(['F', 'E', 'D', 'C', 'B', 'A', 'S'] as Grade[]).map(g => (
                         <Area key={g} type="monotone" dataKey={g} fill={GRADE_CONFIG[g].fillHex} stroke={GRADE_CONFIG[g].hex} strokeWidth={0.5} isAnimationActive={false} connectNulls={false} />
                       ))}
-                      <Area type="monotone" dataKey="totalCurve" fill="transparent" stroke="rgba(255,255,255,0.4)" strokeWidth={1.5} isAnimationActive={false} connectNulls />
-                      <ReferenceLine x={Math.round(classTotalMean)} stroke="#555" strokeDasharray="4 3" strokeWidth={1} />
+                      <Area type="monotone" dataKey="totalCurve" fill="transparent" stroke="var(--muted-foreground)" strokeWidth={1.5} isAnimationActive={false} connectNulls />
+                      <ReferenceLine x={Math.round(classTotalMean)} stroke="var(--muted-foreground)" strokeDasharray="4 3" strokeWidth={1} />
                       {studentTotal !== null && (
-                        <ReferenceLine x={studentTotal} stroke="#fff" strokeWidth={2} label={{ value: `${studentTotal}`, position: 'top', fontSize: 10, fill: '#fff' }} />
+                        <ReferenceLine x={studentTotal} stroke="var(--foreground)" strokeWidth={2} label={{ value: `${studentTotal}`, position: 'top', fontSize: 10, fill: 'var(--foreground)' }} />
                       )}
                     </AreaChart>
                   </ResponsiveContainer>
@@ -781,14 +853,14 @@ export function GradePredictor() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 rounded-2xl border border-yellow-900/40 bg-yellow-950/20 px-4 py-3 text-xs text-yellow-400/80">
+              <div className="flex items-start gap-2 rounded-2xl border border-yellow-200 dark:border-yellow-900/40 bg-yellow-50 dark:bg-yellow-950/20 px-4 py-3 text-xs text-yellow-700/80 dark:text-yellow-400/80">
                 <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
                 <span>Approximate — VIT computes actual grade boundaries from full class results after the FAT exam.</span>
               </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-border/40 py-10 text-center space-y-1.5">
-              <p className="text-sm text-muted-foreground">Complete steps 1 and 3 to see predictions</p>
+              <p className="text-sm text-muted-foreground">{fatExamDone && fatScore === null ? "Enter your FAT marks in step 2, and complete steps 1 and 3" : "Complete steps 1 and 3 to see predictions"}</p>
               <button onClick={resetGrade} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors mx-auto mt-3">
                 <RotateCcw className="size-3" /> Reset
               </button>
