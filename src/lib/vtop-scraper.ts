@@ -502,20 +502,35 @@ export async function fetchCaptcha(): Promise<{
     try {
       const setup = await vtopPost('/prelogin/setup', cookies, stdFormData)
       cookies = setup.cookies
-      const refreshed = await vtopGet('/login', cookies)
-      cookies = refreshed.cookies
-      loginHtml = refreshed.text
+      const $setup = cheerio.load(setup.text)
+      // The setup response is itself the login form, usually carrying an image captcha.
+      // Re-fetching /login afterwards often swaps it for a Google reCAPTCHA we can't solve server-side.
+      if ($setup('input[name="captchaStr"]').length > 0 || $setup('#captchaBlock img').length > 0) {
+        loginHtml = setup.text
+      } else {
+        const refreshed = await vtopGet('/login', cookies)
+        cookies = refreshed.cookies
+        loginHtml = refreshed.text
+      }
       $ = cheerio.load(loginHtml)
     } catch { /* continue if setup fails */ }
   }
 
   const csrf = (($('input[name="_csrf"]').val() ?? '') as string)
 
-  const captchaImgSrc = (
+  let captchaImgSrc = (
     ($('#captchaBlock img').first().attr('src') ?? '') ||
-    ($('img[src^="data:image"]').first().attr('src') ?? '') ||
-    ($('img[height]').first().attr('src') ?? '')
+    ($('img[src^="data:image"]').first().attr('src') ?? '')
   ).trim()
+
+  // Last resort: ask VTOP for a fresh image captcha fragment.
+  if (!captchaImgSrc) {
+    try {
+      const fresh = await vtopGet('/get/new/captcha', cookies)
+      cookies = fresh.cookies
+      captchaImgSrc = (cheerio.load(fresh.text)('img[src^="data:image"]').first().attr('src') ?? '').trim()
+    } catch { /* fall through to reCAPTCHA detection */ }
+  }
 
   const hasRecaptchaWidget = $('[class*="g-recaptcha"]').length > 0 || $('[data-sitekey]').length > 0
   const isRecaptcha = !captchaImgSrc && hasRecaptchaWidget

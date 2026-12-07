@@ -106,7 +106,7 @@ export function VtopConnect({ onClose }: Props) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+        className="absolute inset-0 bg-zinc-950/40 dark:bg-black/70 backdrop-blur-sm"
         onClick={onClose}
       />
 
@@ -120,11 +120,11 @@ export function VtopConnect({ onClose }: Props) {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 8 }}
         transition={{ duration: 0.2, ease: 'easeOut' }}
-        className="relative w-full max-w-sm rounded-2xl border border-border bg-card shadow-2xl shadow-black/60 overflow-hidden"
+        className="relative w-full max-w-sm rounded-2xl border border-border bg-card shadow-2xl shadow-black/15 dark:shadow-black/60 overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border/60">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-primary/20 border border-primary/30 flex items-center justify-center">
               <Wifi className="size-3.5 text-primary" />
@@ -208,7 +208,7 @@ export function VtopConnect({ onClose }: Props) {
                     value={username}
                     onChange={e => setUsername(e.target.value)}
                     disabled={step === 'captcha'}
-                    className="w-full h-10 rounded-xl border border-border/60 bg-secondary/30 px-3 text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
+                    className="w-full h-10 rounded-xl border border-input bg-field px-3 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors disabled:opacity-60"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -222,7 +222,7 @@ export function VtopConnect({ onClose }: Props) {
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     disabled={step === 'captcha'}
-                    className="w-full h-10 rounded-xl border border-border/60 bg-secondary/30 px-3 text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
+                    className="w-full h-10 rounded-xl border border-input bg-field px-3 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors disabled:opacity-60"
                   />
                 </div>
               </div>
@@ -250,7 +250,7 @@ export function VtopConnect({ onClose }: Props) {
                       {captchaImg && (
                         <div className="space-y-2">
                           <p className="text-[11px] text-muted-foreground">Enter the captcha shown below</p>
-                          <div className="rounded-xl overflow-hidden border border-border/60 bg-white flex items-center justify-center p-2">
+                          <div className="rounded-xl overflow-hidden border border-border bg-white flex items-center justify-center p-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={captchaImg} alt="VTOP Captcha" className="max-h-14 object-contain" />
                           </div>
@@ -265,14 +265,14 @@ export function VtopConnect({ onClose }: Props) {
                         value={captchaAnswer}
                         onChange={e => setCaptchaAnswer(e.target.value.toUpperCase())}
                         style={{ textTransform: 'uppercase' }}
-                        className="w-full h-10 rounded-xl border border-border/60 bg-secondary/30 px-3 text-sm tracking-widest placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 transition-colors"
+                        className="w-full h-10 rounded-xl border border-input bg-field px-3 text-sm tracking-widest placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors"
                         autoFocus
                       />
                       <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={retry}
-                          className="flex-1 h-9 rounded-xl border border-border/60 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                          className="flex-1 h-9 rounded-xl border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
                         >
                           ← Change credentials
                         </button>
@@ -363,7 +363,7 @@ export function VtopConnect({ onClose }: Props) {
                   { label: 'Semesters', value: vtopData.semesters.length },
                   { label: 'CGPA', value: vtopData.cgpa.toFixed(2) },
                 ].map(s => (
-                  <div key={s.label} className="rounded-xl bg-secondary/40 border border-border/60 px-3 py-2.5">
+                  <div key={s.label} className="rounded-xl bg-secondary/80 border border-border px-3 py-2.5">
                     <p className="text-[11px] text-muted-foreground">{s.label}</p>
                     <p className="text-lg font-black text-foreground">{s.value}</p>
                   </div>
@@ -396,7 +396,7 @@ export function VtopConnect({ onClose }: Props) {
               </div>
               <button
                 onClick={retry}
-                className="w-full h-10 rounded-xl border border-border bg-secondary/30 text-sm font-medium hover:bg-secondary transition-colors flex items-center justify-center gap-2"
+                className="w-full h-10 rounded-xl border border-border bg-secondary/70 text-sm font-medium hover:bg-secondary transition-colors flex items-center justify-center gap-2"
               >
                 <RefreshCw className="size-3.5" /> Try again
               </button>
@@ -439,7 +439,7 @@ export function VtopStatusBadge({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-border/60 text-xs text-muted-foreground hover:text-foreground hover:border-border transition-colors"
+      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-border text-xs text-muted-foreground hover:text-foreground hover:border-border transition-colors"
     >
       <Wifi className="size-3.5 shrink-0" />
       <span>Connect VTOP</span>

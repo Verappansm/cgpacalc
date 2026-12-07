@@ -40,7 +40,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       onClick={toggle}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       className={cn(
-        'w-8 h-8 flex items-center justify-center rounded-lg border border-border/60',
+        'w-8 h-8 flex items-center justify-center rounded-lg border border-border',
         'text-muted-foreground hover:text-foreground hover:bg-secondary hover:border-border',
         'transition-colors duration-150',
         className,

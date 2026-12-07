@@ -72,8 +72,8 @@ function NumberInput({
         onWheel={e => (e.target as HTMLInputElement).blur()}
         aria-invalid={invalid}
         className={cn(
-          'w-full h-10 rounded-xl border bg-secondary/30 px-3 text-sm text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:bg-secondary transition-colors',
-          invalid ? 'border-red-500/70 focus:border-red-500' : 'border-border/60 focus:border-primary/50',
+          'w-full h-10 rounded-xl border bg-field px-3 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none transition-colors',
+          invalid ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/25' : 'border-input focus:border-primary focus:ring-2 focus:ring-ring/25',
         )}
       />
       {invalid && <p role="alert" className="text-[10px] text-red-600 dark:text-red-400">Enter a value from 0 to {max}</p>}
@@ -140,8 +140,8 @@ export function CGPACalculator() {
       )}
 
       {/* ── Current CGPA ──────────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border/60">
+      <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
           <div>
             <p className="text-sm font-semibold">Current CGPA</p>
             <p className="text-xs text-muted-foreground">Updated after this semester</p>
@@ -191,7 +191,7 @@ export function CGPACalculator() {
           </div>
 
           {finalCgpa !== null && cd !== null && cs !== null && cg !== null && gs !== null ? (
-            <div className="rounded-xl border border-border/60 bg-secondary/20 p-4">
+            <div className="rounded-xl border border-border bg-secondary/60 p-4">
               <div className="flex items-end justify-between">
                 <div>
                   <p className="text-xs text-muted-foreground uppercase tracking-wider">Updated CGPA</p>
@@ -201,17 +201,17 @@ export function CGPACalculator() {
                   <p className="text-xs text-muted-foreground mt-1.5">{cd + cs} total credits</p>
                 </div>
                 <div className="text-right text-xs text-muted-foreground space-y-1 pb-1">
-                  <div className="font-mono text-[11px] bg-secondary rounded-lg px-2 py-1">
+                  <div className="font-mono text-[11px] bg-card border border-border text-foreground/80 rounded-lg px-2 py-1">
                     ({cd} × {cg} + {cs} × {gs.toFixed(2)}) ÷ {cd + cs}
                   </div>
-                  <div className="font-mono text-[11px] bg-secondary rounded-lg px-2 py-1">
+                  <div className="font-mono text-[11px] bg-card border border-border text-foreground/80 rounded-lg px-2 py-1">
                     = {(cd * cg + cs * gs).toFixed(2)} ÷ {cd + cs}
                   </div>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-border/40 py-6 text-center text-xs text-muted-foreground">
+            <div className="rounded-xl border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
               Fill all four fields to see your updated CGPA
             </div>
           )}
@@ -219,11 +219,11 @@ export function CGPACalculator() {
       </div>
 
       {/* ── Target Calculator ─────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-border/60">
+      <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border">
           <div className="flex items-start justify-between gap-3">
             <p className="text-sm font-semibold">Target Calculator</p>
-            <p className="text-[10px] text-muted-foreground/60 text-right leading-relaxed">
+            <p className="text-[10px] text-muted-foreground text-right leading-relaxed">
               Fill the 3 required fields (*) above to get results
             </p>
           </div>
@@ -232,10 +232,10 @@ export function CGPACalculator() {
         <div className="p-5 space-y-4">
           {/* Max achievable CGPA */}
           {cd !== null && cg !== null && cs !== null && cd > 0 && cs > 0 && (
-            <div className="rounded-xl border border-border/50 bg-secondary/20 px-4 py-3 flex items-center justify-between">
+            <div className="rounded-xl border border-border bg-secondary/60 px-4 py-3 flex items-center justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Max achievable CGPA</p>
-                <p className="text-[11px] text-muted-foreground/60">If you score 10.00 this semester</p>
+                <p className="text-[11px] text-muted-foreground">If you score 10.00 this semester</p>
               </div>
               <p className="text-2xl font-black tabular-nums text-foreground/80">
                 {((cd * cg + cs * 10) / (cd + cs)).toFixed(2)}
@@ -244,7 +244,7 @@ export function CGPACalculator() {
           )}
 
           {(cd === null || cg === null || cs === null) && (
-            <div className="rounded-xl bg-secondary/30 border border-border/40 px-4 py-3 text-xs text-muted-foreground">
+            <div className="rounded-xl bg-secondary/70 border border-border px-4 py-3 text-xs text-muted-foreground">
               Complete the Current CGPA section above first
             </div>
           )}
@@ -280,8 +280,8 @@ export function CGPACalculator() {
               </div>
 
               {requiredGpa > 0 && requiredGpa <= 10 && (
-                <div className="mt-4 pt-3 border-t border-white/10">
-                  <div className="h-1.5 rounded-full bg-black/20 overflow-hidden">
+                <div className={cn('mt-4 pt-3 border-t border-current/15', f.color)}>
+                  <div className="h-1.5 rounded-full bg-current/15 overflow-hidden">
                     <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(100, requiredGpa * 10)}%`, backgroundColor: 'currentColor' }} />
                   </div>
                   <div className="flex justify-between text-[10px] text-muted-foreground mt-1">

@@ -87,7 +87,7 @@ function StatCard({ label, value, numValue, decimals = 2, sub, color, icon: Icon
   delay?: number
 }) {
   return (
-    <motion.div {...fadeUp(delay)} className="rounded-2xl border border-border bg-card p-4">
+    <motion.div {...fadeUp(delay)} className="rounded-2xl border border-border bg-card shadow-sm p-4">
       {Icon && (
         <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-3">
           <Icon className="size-4 text-primary" />
@@ -216,11 +216,11 @@ function AchievementBadge({ icon: Icon, label, sub, earned, color }: {
   return (
     <div className={cn(
       'flex items-center gap-3 rounded-xl border p-3 transition-colors',
-      earned ? 'bg-card border-border' : 'bg-secondary/10 border-border/30 opacity-50',
+      earned ? 'bg-card border-border' : 'bg-secondary/50 border-border opacity-60',
     )}>
       <div className={cn(
         'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
-        earned ? c.box : 'bg-secondary border border-border/40',
+        earned ? c.box : 'bg-secondary border border-border',
       )}>
         <Icon className={cn('size-4', earned ? c.icon : 'text-muted-foreground')} />
       </div>
@@ -238,7 +238,7 @@ function AchievementBadge({ icon: Icon, label, sub, earned, color }: {
 
 function NoHistory() {
   return (
-    <div className="rounded-2xl border border-border bg-card px-6 py-14 text-center space-y-2">
+    <div className="rounded-2xl border border-border bg-card shadow-sm px-6 py-14 text-center space-y-2">
       <BarChart3 className="size-7 text-muted-foreground mx-auto" />
       <p className="text-lg font-bold">No grade history yet</p>
       <p className="text-sm text-muted-foreground max-w-sm mx-auto">
@@ -255,7 +255,7 @@ function NoData() {
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="rounded-2xl border border-border bg-card overflow-hidden"
+        className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden"
       >
         <div className="relative px-6 py-14 text-center">
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -371,7 +371,7 @@ export function Analytics() {
     const bestSem  = hist.reduce((b, h) => h.gpa > b.gpa ? h : b, hist[0])
     const sGradeCount = gradeCounts['S'] ?? 0
     const passRate = allCourses.length > 0
-      ? Math.round(allCourses.filter(c => c.grade !== 'F').length / allCourses.length * 100)
+      ? Math.round(allCourses.filter(c => c.grade !== 'F' && c.grade !== 'N').length / allCourses.length * 100)
       : 100
     // Backlogs: courses whose latest attempt is still a fail (F / N). Cleared arrears don't count.
     const backlogs = [...latest.values()].filter(v => v.points === 0).length
@@ -437,8 +437,8 @@ export function Analytics() {
       </div>
 
       {/* Semester timeline */}
-      <motion.div {...fadeUp(5)} className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-border/60">
+      <motion.div {...fadeUp(5)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border">
           <p className="text-sm font-semibold">Semester Timeline</p>
           <p className="text-[11px] text-muted-foreground">SGPA per semester — color coded by performance</p>
         </div>
@@ -448,8 +448,8 @@ export function Analytics() {
       </motion.div>
 
       {/* GPA trend chart */}
-      <motion.div {...fadeUp(6)} className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-border/60">
+      <motion.div {...fadeUp(6)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-border">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-semibold">GPA Trend</p>
@@ -495,8 +495,8 @@ export function Analytics() {
       </motion.div>
 
       {/* Grade distribution */}
-      <motion.div {...fadeUp(7)} className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-border/60">
+      <motion.div {...fadeUp(7)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-border">
           <p className="text-sm font-semibold">Grade Distribution</p>
           <p className="text-[11px] text-muted-foreground">All {stats!.totalCourses} courses · {vtopData.gradeHistory.length} semesters</p>
         </div>
@@ -530,8 +530,8 @@ export function Analytics() {
       </motion.div>
 
       {/* Grade heatmap */}
-      <motion.div {...fadeUp(8)} className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-border/60">
+      <motion.div {...fadeUp(8)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-border">
           <p className="text-sm font-semibold">Grade Heatmap</p>
           <p className="text-[11px] text-muted-foreground">Grades earned per semester · oldest → newest · darker = more courses</p>
         </div>
@@ -542,7 +542,7 @@ export function Analytics() {
 
       {/* Highlights row */}
       <div className="grid grid-cols-2 gap-3">
-        <motion.div {...fadeUp(9)} className="rounded-2xl border border-border bg-card p-4">
+        <motion.div {...fadeUp(9)} className="rounded-2xl border border-border bg-card shadow-sm p-4">
           <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Best semester</p>
           <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{stats!.bestSem.gpa.toFixed(2)}</p>
           <p className="text-xs text-muted-foreground mt-0.5 truncate">
@@ -550,7 +550,7 @@ export function Analytics() {
           </p>
           <p className="text-[10px] text-muted-foreground mt-1">{stats!.bestSem.credits} credits · {stats!.bestSem.courses.length} courses</p>
         </motion.div>
-        <motion.div {...fadeUp(9)} className="rounded-2xl border border-border bg-card p-4">
+        <motion.div {...fadeUp(9)} className="rounded-2xl border border-border bg-card shadow-sm p-4">
           <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Credit progress</p>
           <p className="text-2xl font-black tabular-nums text-blue-600 dark:text-blue-400">
             {vtopData.totalCredits} <span className="text-sm font-medium text-muted-foreground">/ {programTotal}</span>
@@ -570,7 +570,7 @@ export function Analytics() {
       </div>
 
       {/* Consistency */}
-      <motion.div {...fadeUp(10)} className="rounded-2xl border border-border bg-card p-5">
+      <motion.div {...fadeUp(10)} className="rounded-2xl border border-border bg-card shadow-sm p-5">
         <div className="flex items-center gap-3 mb-4">
           <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
             <Zap className="size-4 text-primary" />
@@ -607,8 +607,8 @@ export function Analytics() {
       </motion.div>
 
       {/* Achievements */}
-      <motion.div {...fadeUp(11)} className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-border/60">
+      <motion.div {...fadeUp(11)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border">
           <p className="text-sm font-semibold">Achievements</p>
         </div>
         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -622,8 +622,8 @@ export function Analytics() {
       </motion.div>
 
       {/* Top courses */}
-      <motion.div {...fadeUp(12)} className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center gap-2 px-5 py-3.5 border-b border-border/60">
+      <motion.div {...fadeUp(12)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="flex items-center gap-2 px-5 py-3.5 border-b border-border">
           <Award className="size-4 text-muted-foreground" />
           <p className="text-sm font-semibold">Best performing courses</p>
         </div>
@@ -651,8 +651,8 @@ export function Analytics() {
       </motion.div>
 
       {stats!.bottomCourses.length > 0 && (
-        <motion.div {...fadeUp(13)} className="rounded-2xl border border-border bg-card overflow-hidden">
-          <div className="flex items-center gap-2 px-5 py-3.5 border-b border-border/60">
+        <motion.div {...fadeUp(13)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+          <div className="flex items-center gap-2 px-5 py-3.5 border-b border-border">
             <Target className="size-4 text-muted-foreground" />
             <p className="text-sm font-semibold">Courses to improve</p>
           </div>
@@ -674,10 +674,10 @@ export function Analytics() {
       )}
 
       {/* VTOP data log */}
-      <motion.div {...fadeUp(14)} className="rounded-2xl border border-border/50 bg-card overflow-hidden">
+      <motion.div {...fadeUp(14)} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
         <button
           onClick={() => setShowDataLog(v => !v)}
-          className="w-full flex items-center justify-between px-5 py-3.5 text-left hover:bg-secondary/20 transition-colors"
+          className="w-full flex items-center justify-between px-5 py-3.5 text-left hover:bg-secondary/60 transition-colors"
         >
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">VTOP data fetched</p>
           <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', showDataLog && 'rotate-180')} />

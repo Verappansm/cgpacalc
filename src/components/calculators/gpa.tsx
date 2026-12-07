@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { motion, AnimatePresence, animate } from 'framer-motion'
-import { Plus, Trash2, RotateCcw, ChevronDown } from 'lucide-react'
+import { Plus, Trash2, RotateCcw } from 'lucide-react'
 import { useStore, type CourseRow } from '@/store/calculator-store'
 import { GRADE_POINTS, GRADE_CONFIG, type Grade } from '@/lib/constants'
 import { ProgressRing } from '@/components/shared/progress-ring'
@@ -109,9 +109,9 @@ export function GPACalculator() {
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-2xl border border-border bg-card overflow-hidden"
+          className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden"
         >
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border/60">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
             <p className="text-sm font-semibold">Semester</p>
             <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 px-2 py-0.5 rounded-full font-medium">
               VTOP synced
@@ -122,14 +122,13 @@ export function GPACalculator() {
               aria-label="Semester"
               value={selectedSemId ?? ''}
               onChange={e => setSelectedSemId(e.target.value || null)}
-              className="w-full h-10 appearance-none rounded-xl border border-border/60 bg-secondary/30 px-3 pr-8 text-sm text-foreground focus:outline-none focus:border-primary/50 transition-colors cursor-pointer"
+              className="w-full h-10 appearance-none select-chevron rounded-xl border border-input bg-field px-3 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors cursor-pointer"
             >
               <option value="">— pick a semester —</option>
               {semesters.map(s => (
                 <option key={s.id} value={s.id}>{s.label}</option>
               ))}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           </div>
           {isPastSem && (
             <p className="px-4 pb-3 text-[11px] text-muted-foreground">
@@ -144,13 +143,13 @@ export function GPACalculator() {
         <motion.div
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="rounded-2xl border border-border bg-card p-5"
+          className="rounded-2xl border border-border bg-card shadow-sm p-5"
         >
           <div className="flex items-center gap-6">
             <div className="relative shrink-0">
               <ProgressRing value={gpa} max={10} size={100} strokeWidth={7} color={gpaHex(gpa)} label={`GPA ${gpa.toFixed(2)} out of 10`} />
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-center" style={{ transform: 'rotate(90deg)' }}>
+                <div className="text-center">
                   <p className="text-xl font-black tabular-nums leading-none" style={{ color: gpaHex(gpa) }}>
                     <AnimatedGPA value={gpa} />
                   </p>
@@ -175,7 +174,7 @@ export function GPACalculator() {
           </div>
 
           {valid.length > 1 && (
-            <div className="mt-4 pt-4 border-t border-border/60 space-y-1.5">
+            <div className="mt-4 pt-4 border-t border-border space-y-1.5">
               {valid.map(r => {
                 const g = r.grade as Grade
                 const contribution = Number(r.credits) * (GRADE_POINTS[g] ?? 0)
@@ -200,12 +199,12 @@ export function GPACalculator() {
       )}
 
       {/* ── Course rows ──────────────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-border bg-card">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border/60">
+      <div className="rounded-2xl border border-border bg-card shadow-sm">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <div>
             <p className="text-sm font-semibold">Courses</p>
             {!isVtopMode && (
-              <p className="text-[10px] text-muted-foreground/60 mt-0.5">
+              <p className="text-[10px] text-muted-foreground mt-0.5">
                 Connect to VTOP to skip manually entering courses for a sem
               </p>
             )}
@@ -252,7 +251,7 @@ export function GPACalculator() {
                     placeholder={row.code || 'Course name'}
                     value={row.name}
                     onChange={e => updateRow(row.id, 'name', e.target.value)}
-                    className="h-9 w-full rounded-xl border border-border/60 bg-secondary/30 px-3 text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-primary/50 focus:bg-secondary transition-colors"
+                    className="h-9 w-full rounded-xl border border-input bg-field px-3 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors"
                   />
                 )}
 
@@ -265,14 +264,14 @@ export function GPACalculator() {
                     value={row.credits}
                     onChange={e => updateRow(row.id, 'credits', e.target.value)}
                     onWheel={e => (e.target as HTMLInputElement).blur()}
-                    className="h-9 w-full rounded-xl border border-border/60 bg-secondary/30 px-2 text-sm text-center text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/50 transition-colors"
+                    className="h-9 w-full rounded-xl border border-input bg-field px-2 text-sm text-center text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors"
                   />
                 ) : (
                   <select
                     aria-label="Credits"
                     value={row.credits}
                     onChange={e => updateRow(row.id, 'credits', e.target.value)}
-                    className="h-9 w-full rounded-xl border border-border/60 bg-secondary/30 px-2 text-sm text-center text-foreground focus:outline-none focus:border-primary/50 transition-colors cursor-pointer appearance-none"
+                    className="h-9 w-full rounded-xl border border-input bg-field px-2 text-sm text-center text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors cursor-pointer appearance-none select-chevron"
                   >
                     <option value="">—</option>
                     {CREDIT_OPTIONS.map(c => (
@@ -287,9 +286,9 @@ export function GPACalculator() {
                   value={row.grade}
                   onChange={e => updateRow(row.id, 'grade', e.target.value)}
                   className={cn(
-                    'h-9 w-full rounded-xl border bg-secondary/30 px-2 text-sm font-bold focus:outline-none focus:border-primary/50 transition-colors cursor-pointer appearance-none text-center',
+                    'h-9 w-full rounded-xl border bg-field px-2 text-sm font-bold focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors cursor-pointer appearance-none select-chevron text-center',
                     GRADE_CONFIG[row.grade as Grade]?.color ?? 'text-foreground',
-                    'border-border/60',
+                    'border-input',
                   )}
                 >
                   {/* VTOP can return grades outside S–F (e.g. N = absent). Show them as-is so the
@@ -326,10 +325,10 @@ export function GPACalculator() {
           </p>
         )}
 
-        <div className="flex items-center gap-2 px-3 pb-3 border-t border-border/60 pt-3">
+        <div className="flex items-center gap-2 px-3 pb-3 border-t border-border pt-3">
           <button
             onClick={addRow}
-            className="flex items-center gap-1.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary px-3 py-2 text-xs font-medium text-foreground transition-colors"
+            className="flex items-center gap-1.5 rounded-xl border border-border bg-secondary/70 hover:bg-secondary px-3 py-2 text-xs font-medium text-foreground transition-colors"
           >
             <Plus className="size-3.5" /> Add row
           </button>
@@ -337,13 +336,13 @@ export function GPACalculator() {
       </div>
 
       {gpa === null && (
-        <div className="rounded-2xl border border-border/40 border-dashed py-8 text-center text-sm text-muted-foreground">
+        <div className="rounded-2xl border border-border border-dashed py-8 text-center text-sm text-muted-foreground">
           {isVtopMode ? 'Select a semester above or pick credits manually' : 'Select credits for at least one row to see your GPA'}
         </div>
       )}
 
       {/* Grade scale legend */}
-      <div className="rounded-2xl border border-border/60 bg-card p-4">
+      <div className="rounded-2xl border border-border bg-card shadow-sm p-4">
         <p className="text-xs font-semibold text-muted-foreground mb-3 uppercase tracking-wider">Grade scale</p>
         <div className="grid grid-cols-7 gap-1">
           {(Object.entries(GRADE_CONFIG) as [Grade, typeof GRADE_CONFIG[Grade]][]).map(([g, cfg]) => (

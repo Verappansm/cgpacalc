@@ -18,7 +18,7 @@ function Sidebar({ active, onOpenVtop }: { active: TabId; onOpenVtop: () => void
   return (
     <aside className="hidden md:flex fixed left-0 top-0 bottom-0 w-56 flex-col border-r border-border bg-sidebar z-20">
       {/* Logo */}
-      <div className="px-5 py-4 border-b border-border/60">
+      <div className="px-5 py-4 border-b border-border">
         <span className="text-sm tracking-tight select-none">
           <span className="font-semibold text-foreground/70">VIT</span><span className="font-black text-primary">GPA</span>
         </span>
@@ -49,7 +49,7 @@ function Sidebar({ active, onOpenVtop }: { active: TabId; onOpenVtop: () => void
       </nav>
 
       {/* Footer */}
-      <div className="p-3 border-t border-border/60 space-y-2">
+      <div className="p-3 border-t border-border space-y-2">
         <VtopStatusBadge onClick={onOpenVtop} />
         <div className="flex items-center gap-2">
           <Link
@@ -113,7 +113,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       {/* Content */}
       <main className="md:pl-56 pb-20 md:pb-0 min-h-screen">
         {/* Header */}
-        <header className="sticky top-0 z-10 flex h-14 items-center border-b border-border/60 bg-background/90 backdrop-blur-md px-4 md:px-6">
+        <header className="sticky top-0 z-10 flex h-14 items-center border-b border-border bg-background/90 backdrop-blur-md px-4 md:px-6">
           <span className="font-semibold text-sm">
             {NAV_ITEMS.find(n => n.id === active)?.label}
           </span>

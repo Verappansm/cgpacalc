@@ -20,7 +20,7 @@ const TOOLS = [
 
 export default function LandingPage() {
   return (
-    <div className="relative h-screen overflow-hidden flex flex-col bg-zinc-50 dark:bg-zinc-900 transition-colors">
+    <div className="relative min-h-dvh overflow-x-hidden flex flex-col bg-zinc-50 dark:bg-zinc-900 transition-colors">
 
       {/* Aurora */}
       <div aria-hidden className="absolute inset-0 overflow-hidden z-0">
@@ -45,13 +45,18 @@ export default function LandingPage() {
       </nav>
 
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
-      {/* flex-1 gives this all remaining space; justify-center centers the block */}
-      <section className="relative z-10 shrink-0 flex-1 flex flex-col items-center justify-center px-6 text-center gap-0 overflow-hidden">
+      {/* flex-1 gives this all remaining space; justify-center centers the block. The page grows and
+          scrolls when content is taller than the screen (phones) instead of clipping the hero. */}
+      <section className="relative z-10 shrink-0 flex-1 flex flex-col items-center justify-center px-6 py-10 sm:py-14 text-center gap-0">
 
         {/* Badge */}
         <motion.div {...up(0)} className="mb-5">
-          <span className="inline-flex items-center rounded-full border border-zinc-300 dark:border-zinc-700 bg-white/70 dark:bg-zinc-800/60 backdrop-blur-sm px-4 py-1.5 text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
-            Built for VIT Chennai &nbsp;·&nbsp; 10-point grading scale
+          {/* Flex + a drawn dot keeps the separator vertically centred (a text "·" sits on the
+              baseline), and nowrap stops the pill breaking onto two lines on narrow phones. */}
+          <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-zinc-300 dark:border-zinc-700 bg-white/70 dark:bg-zinc-800/60 backdrop-blur-sm px-4 py-1.5 text-[12px] sm:text-[13px] font-medium leading-5 text-zinc-500 dark:text-zinc-400">
+            <span>Built for VIT Chennai</span>
+            <span aria-hidden className="hidden min-[380px]:block size-1 rounded-full bg-current opacity-60" />
+            <span className="hidden min-[380px]:inline">10-point grading scale</span>
           </span>
         </motion.div>
 
@@ -90,20 +95,20 @@ export default function LandingPage() {
         </motion.div>
 
         {/* Trust line */}
-        <motion.p {...up(0.25)} className="text-[12px] text-zinc-400 dark:text-zinc-500 flex items-center gap-2 flex-wrap justify-center">
+        <motion.p {...up(0.25)} className="text-[12px] text-zinc-400 dark:text-zinc-500 flex items-center gap-x-3 gap-y-1 sm:gap-2 flex-wrap justify-center">
           <span>No login required</span>
-          <span aria-hidden className="opacity-40">·</span>
+          <span aria-hidden className="hidden sm:inline opacity-40">·</span>
           <span>Works offline</span>
-          <span aria-hidden className="opacity-40">·</span>
+          <span aria-hidden className="hidden sm:inline opacity-40">·</span>
           <span>VTOP auto-fill</span>
-          <span aria-hidden className="opacity-40">·</span>
+          <span aria-hidden className="hidden sm:inline opacity-40">·</span>
           <span>Open source</span>
         </motion.p>
 
       </section>
 
       {/* ── Tools ────────────────────────────────────────────────────────── */}
-      <section className="relative z-10 shrink-0 px-5 sm:px-8 pb-4">
+      <section className="relative z-10 shrink-0 px-5 sm:px-8 pb-6">
         {/* Label + rule — constrained to same width as cards */}
         <div className="max-w-4xl mx-auto flex items-center gap-3 mb-2.5">
           <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-zinc-400 dark:text-zinc-500 shrink-0">
@@ -150,7 +155,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── Footer ───────────────────────────────────────────────────────── */}
-      <footer className="relative z-10 shrink-0 border-t border-zinc-200 dark:border-zinc-800 px-8 h-9 flex items-center justify-between">
+      <footer className="relative z-10 shrink-0 border-t border-zinc-200 dark:border-zinc-800 px-5 sm:px-8 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-1 text-center">
         <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
           <span className="font-semibold">VIT</span><span className="font-black text-primary/70">GPA</span>
           {' '}— unofficial, open-source

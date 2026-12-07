@@ -93,8 +93,8 @@ function SectionCard({ num, title, sub, children, complete }: {
   num: number; title: string; sub: string; children: React.ReactNode; complete?: boolean
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-card overflow-hidden">
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-border/60">
+    <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+      <div className="flex items-center gap-3 px-5 py-4 border-b border-border">
         <div className={cn('w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0',
           complete ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground border border-border')}>
           {num}
@@ -135,8 +135,8 @@ function Num({ label, hint, vtopHint, placeholder, value, onChange, max, step = 
         disabled={disabled}
         aria-invalid={invalid}
         className={cn(
-          'w-full h-10 rounded-xl border bg-secondary/30 px-3 text-sm placeholder:text-muted-foreground/40 focus:outline-none focus:bg-secondary transition-colors disabled:opacity-50',
-          invalid ? 'border-red-500/70 focus:border-red-500' : 'border-border/60 focus:border-primary/50',
+          'w-full h-10 rounded-xl border bg-field px-3 text-sm placeholder:text-muted-foreground/70 focus:outline-none transition-colors disabled:opacity-50',
+          invalid ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/25' : 'border-input focus:border-primary focus:ring-2 focus:ring-ring/25',
         )}
       />
       {invalid && <p role="alert" className="text-[10px] text-red-600 dark:text-red-400">0 – {max}</p>}
@@ -159,10 +159,10 @@ function Toggle({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
         'flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors',
         on
           ? 'border-primary/40 bg-primary/10 text-primary'
-          : 'border-border/60 bg-secondary/30 text-muted-foreground hover:text-foreground',
+          : 'border-border bg-secondary/70 text-muted-foreground hover:text-foreground',
       )}
     >
-      <div className={cn('w-7 h-4 rounded-full relative transition-colors', on ? 'bg-primary' : 'bg-border')}>
+      <div className={cn('w-7 h-4 rounded-full relative transition-colors', on ? 'bg-primary' : 'bg-input')}>
         <div className={cn('absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all', on ? 'left-3.5' : 'left-0.5')} />
       </div>
       {label}
@@ -344,8 +344,8 @@ export function GradePredictor() {
 
       {/* Course selector (VTOP connected) */}
       {vtopConnected && vtopData && allCourses.length > 0 && (
-        <div className="rounded-2xl border border-border bg-card overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-border/60">
+        <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
             <p className="text-sm font-semibold">Select Course</p>
             <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 px-2 py-0.5 rounded-full font-medium">
               VTOP synced
@@ -356,7 +356,7 @@ export function GradePredictor() {
               aria-label="Course"
               value={selectedGradeCode ?? ''}
               onChange={e => { resetGrade(); setSelectedGradeCode(e.target.value || null) }}
-              className="w-full h-10 appearance-none rounded-xl border border-border/60 bg-secondary/30 px-3 pr-8 text-sm text-foreground focus:outline-none focus:border-primary/50 transition-colors cursor-pointer"
+              className="w-full h-10 appearance-none select-chevron rounded-xl border border-input bg-field px-3 text-sm text-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 transition-colors cursor-pointer"
             >
               <option value="">— select a course —</option>
               {allCourses.filter(c => c.type === 'THEORY').length > 0 && (
@@ -395,7 +395,7 @@ export function GradePredictor() {
           className={cn('flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors',
             !isLabMode
               ? 'border-primary/40 bg-primary/10 text-primary'
-              : 'border-border/60 bg-secondary/30 text-muted-foreground hover:text-foreground')}
+              : 'border-border bg-secondary/70 text-muted-foreground hover:text-foreground')}
         >
           <BookOpen className="size-3.5" /> Theory
         </button>
@@ -409,7 +409,7 @@ export function GradePredictor() {
           className={cn('flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors',
             isLabMode
               ? 'border-primary/40 bg-primary/10 text-primary'
-              : 'border-border/60 bg-secondary/30 text-muted-foreground hover:text-foreground')}
+              : 'border-border bg-secondary/70 text-muted-foreground hover:text-foreground')}
         >
           <FlaskConical className="size-3.5" /> Lab
         </button>
@@ -440,7 +440,7 @@ export function GradePredictor() {
                 max={60} step={0.5}
               />
               {labInt !== null && (
-                <div className="rounded-xl border border-border/60 bg-secondary/20 px-4 py-3">
+                <div className="rounded-xl border border-border bg-secondary/60 px-4 py-3">
                   <div className="flex items-baseline justify-between">
                     <span className="text-xs text-muted-foreground">Internal marks</span>
                     <span className="text-xl font-black tabular-nums">{labInt.toFixed(1)} <span className="text-xs font-normal text-muted-foreground">/ 60</span></span>
@@ -494,12 +494,12 @@ export function GradePredictor() {
               )}
               {labInt !== null && (
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-secondary/30 border border-border/40 p-3">
+                  <div className="rounded-xl bg-secondary/70 border border-border p-3">
                     <p className="text-[11px] text-muted-foreground">Internal</p>
                     <p className="text-lg font-bold tabular-nums">{labInt.toFixed(1)}</p>
                     <p className="text-[10px] text-muted-foreground">/ 60</p>
                   </div>
-                  <div className="rounded-xl bg-secondary/30 border border-border/40 p-3">
+                  <div className="rounded-xl bg-secondary/70 border border-border p-3">
                     <p className="text-[11px] text-muted-foreground">FAT</p>
                     <p className="text-lg font-bold tabular-nums">{labFatActual !== null ? ((labFatActual / 100) * 40).toFixed(1) : '—'}</p>
                     <p className="text-[10px] text-muted-foreground">/ 40</p>
@@ -516,7 +516,7 @@ export function GradePredictor() {
 
           {/* Lab result */}
           {labTotal !== null && labPredictedGrade && (
-            <div className="rounded-2xl border-2 overflow-hidden" style={{ borderColor: GRADE_CONFIG[labPredictedGrade].hex + '55' }}>
+            <div className="rounded-2xl border-2 bg-card shadow-sm overflow-hidden" style={{ borderColor: GRADE_CONFIG[labPredictedGrade].hex + '55' }}>
               <div className="h-1" style={{ background: GRADE_CONFIG[labPredictedGrade].hex }} />
               <div className="p-5 flex items-center gap-6">
                 <div>
@@ -535,7 +535,7 @@ export function GradePredictor() {
                     const isYou = labPredictedGrade === t.grade
                     const cfg = GRADE_CONFIG[t.grade]
                     return (
-                      <div key={t.grade} className={cn('flex items-center gap-3 rounded-xl px-3 py-2 text-xs', isYou ? `${cfg.bg} ${cfg.border} border` : 'bg-secondary/10')}>
+                      <div key={t.grade} className={cn('flex items-center gap-3 rounded-xl px-3 py-2 text-xs', isYou ? `${cfg.bg} ${cfg.border} border` : 'bg-secondary/50')}>
                         <span className={cn('font-black w-5 text-center', cfg.color)}>{t.grade}</span>
                         <span className="font-mono tabular-nums text-foreground">{t.label}</span>
                         {isYou && <span className={cn('ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full', cfg.bg, cfg.color)}>you</span>}
@@ -575,7 +575,7 @@ export function GradePredictor() {
                   placeholder="25" value={internals} onChange={v => setGradeField('internals', v)} max={30} />
               </div>
               {intTotal !== null && (
-                <div className="rounded-xl border border-border/60 bg-secondary/20 px-4 py-3">
+                <div className="rounded-xl border border-border bg-secondary/60 px-4 py-3">
                   <div className="flex items-baseline justify-between">
                     <span className="text-xs text-muted-foreground">Your internal marks</span>
                     <span className="text-xl font-black tabular-nums">{intTotal.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">/ 60</span></span>
@@ -632,12 +632,12 @@ export function GradePredictor() {
 
               {intTotal !== null && (
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-secondary/30 border border-border/40 p-3">
+                  <div className="rounded-xl bg-secondary/70 border border-border p-3">
                     <p className="text-[11px] text-muted-foreground">Internal</p>
                     <p className="text-lg font-bold tabular-nums">{intTotal.toFixed(1)}</p>
                     <p className="text-[10px] text-muted-foreground">/ 60</p>
                   </div>
-                  <div className="rounded-xl bg-secondary/30 border border-border/40 p-3">
+                  <div className="rounded-xl bg-secondary/70 border border-border p-3">
                     <p className="text-[11px] text-muted-foreground">FAT</p>
                     <p className="text-lg font-bold tabular-nums">{fatContrib !== null ? fatContrib.toFixed(1) : '—'}</p>
                     <p className="text-[10px] text-muted-foreground">/ 40</p>
@@ -659,12 +659,9 @@ export function GradePredictor() {
               {/* Class size — affects d₂ and therefore σ */}
               <div className="flex items-center gap-3">
                 <div className="flex-1">
-                  <Num label="Class size" hint={`d₂ = ${d2val.toFixed(3)} (affects σ)`}
+                  <Num label="Class size" hint={`Default 65 · d₂ = ${d2val.toFixed(3)} (affects σ)`}
                     placeholder="65" value={classSize}
                     onChange={v => setGradeField('classSize', v)} max={300} step={1} />
-                </div>
-                <div className="text-[11px] text-muted-foreground text-center pt-5 shrink-0">
-                  <p>default 65</p>
                 </div>
               </div>
 
@@ -690,7 +687,7 @@ export function GradePredictor() {
                   value={fatAvg} onChange={v => setGradeField('fatAvg', v)} max={100} step={0.5} />
               ) : (
                 classIntMean !== null && (
-                  <div className="flex items-start gap-2 rounded-xl bg-secondary/30 border border-border/40 px-3 py-2.5 text-[11px] text-muted-foreground">
+                  <div className="flex items-start gap-2 rounded-xl bg-secondary/70 border border-border px-3 py-2.5 text-[11px] text-muted-foreground">
                     <Info className="size-3.5 mt-0.5 shrink-0 text-primary/70" />
                     <span>
                       FAT avg auto-estimated at <strong className="text-foreground">{((classIntMean * (40 / 60) * 0.88)).toFixed(1)} / 40</strong> from
@@ -701,7 +698,7 @@ export function GradePredictor() {
               )}
 
               {classTotalMean !== null && (
-                <div className="rounded-xl border border-border/60 bg-secondary/20 px-4 py-3">
+                <div className="rounded-xl border border-border bg-secondary/60 px-4 py-3">
                   <div className="flex items-baseline justify-between">
                     <span className="text-xs text-muted-foreground">Estimated class total mean</span>
                     <span className="text-xl font-black tabular-nums">{classTotalMean.toFixed(1)} <span className="text-xs font-normal text-muted-foreground">/ 100</span></span>
@@ -727,7 +724,7 @@ export function GradePredictor() {
                   </p>
                 )}
                 {sigma !== null && classTotalMean !== null && (
-                  <div className="mt-2 flex items-start gap-2 rounded-xl bg-secondary/30 border border-border/40 px-3 py-2 text-[11px] text-muted-foreground">
+                  <div className="mt-2 flex items-start gap-2 rounded-xl bg-secondary/70 border border-border px-3 py-2 text-[11px] text-muted-foreground">
                     <Info className="size-3.5 mt-0.5 shrink-0 text-primary/70" />
                     <span>
                       {useRange
@@ -744,7 +741,7 @@ export function GradePredictor() {
           {hasResults && bands && studentTotal !== null && predictedGrade && classTotalMean !== null && sigma !== null ? (
             <div className="space-y-4">
               {/* Grade result card */}
-              <div className="rounded-2xl border-2 overflow-hidden" style={{ borderColor: GRADE_CONFIG[predictedGrade].hex + '55' }}>
+              <div className="rounded-2xl border-2 bg-card shadow-sm overflow-hidden" style={{ borderColor: GRADE_CONFIG[predictedGrade].hex + '55' }}>
                 <div className="h-1" style={{ background: GRADE_CONFIG[predictedGrade].hex }} />
                 <div className="p-5">
                   <div className="flex items-center justify-between flex-wrap gap-4">
@@ -755,19 +752,19 @@ export function GradePredictor() {
                     </div>
                     <div className="space-y-2 text-right text-xs">
                       {classPercentile !== null && (
-                        <div className="rounded-xl bg-secondary/40 border border-border/40 px-3 py-2">
+                        <div className="rounded-xl bg-secondary/80 border border-border px-3 py-2">
                           <p className="text-muted-foreground">Class percentile</p>
                           <p className="text-xl font-black">{classPercentile}<span className="text-xs font-normal text-muted-foreground">th</span></p>
                         </div>
                       )}
-                      <div className="rounded-xl bg-secondary/40 border border-border/40 px-3 py-2">
+                      <div className="rounded-xl bg-secondary/80 border border-border px-3 py-2">
                         <p className="text-muted-foreground">Your total / class mean</p>
                         <p className="font-semibold font-mono">{studentTotal} / {classTotalMean.toFixed(1)}</p>
                       </div>
                     </div>
                   </div>
                   {nextInfo?.nextGrade && nextInfo.marksNeeded > 0 && (
-                    <div className="mt-4 pt-4 border-t border-border/60">
+                    <div className="mt-4 pt-4 border-t border-border">
                       <p className="text-xs text-muted-foreground">
                         You need{' '}
                         <span className="font-semibold text-foreground">{nextInfo.marksNeeded} more marks</span>{' '}
@@ -792,8 +789,8 @@ export function GradePredictor() {
               </div>
 
               {/* Bell curve */}
-              <div className="rounded-2xl border border-border bg-card overflow-hidden">
-                <div className="px-5 py-4 border-b border-border/60">
+              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-border">
                   <p className="text-sm font-semibold">Grade Distribution</p>
                   <p className="text-[11px] text-muted-foreground">
                     Skew-normal (α=−2.5) · μ={classTotalMean.toFixed(1)} · σ={sigma.toFixed(1)} · n={Math.round(n)} · your score marked ↓
@@ -802,7 +799,7 @@ export function GradePredictor() {
                 <div className="px-2 py-4">
                   <ResponsiveContainer width="100%" height={180}>
                     <AreaChart data={chartData} margin={{ top: 4, right: 8, left: 8, bottom: 4 }}>
-                      <XAxis dataKey="x" type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} interval={9} />
+                      <XAxis dataKey="x" type="number" domain={[0, 100]} ticks={[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]} tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
                       <YAxis hide />
                       <Tooltip content={<BellTooltip />} />
                       {(['F', 'E', 'D', 'C', 'B', 'A', 'S'] as Grade[]).map(g => (
@@ -828,8 +825,8 @@ export function GradePredictor() {
               </div>
 
               {/* Grade boundaries */}
-              <div className="rounded-2xl border border-border bg-card overflow-hidden">
-                <div className="px-5 py-4 border-b border-border/60">
+              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-border">
                   <p className="text-sm font-semibold">Grade Boundaries</p>
                   <p className="text-[11px] text-muted-foreground">μ={classTotalMean.toFixed(1)}, σ={sigma.toFixed(2)}, n={Math.round(n)} — your score: {studentTotal}</p>
                 </div>
@@ -838,7 +835,7 @@ export function GradePredictor() {
                     const isYou = studentTotal !== null && studentTotal >= b.min && studentTotal <= b.max
                     const cfg = GRADE_CONFIG[b.grade]
                     return (
-                      <div key={b.grade} className={cn('grid grid-cols-[28px_1fr_1fr_auto] gap-2 items-center rounded-xl px-3 py-2.5', isYou ? `${cfg.bg} ${cfg.border} border` : 'bg-secondary/10')}>
+                      <div key={b.grade} className={cn('grid grid-cols-[28px_1fr_1fr_auto] gap-2 items-center rounded-xl px-3 py-2.5', isYou ? `${cfg.bg} ${cfg.border} border` : 'bg-secondary/50')}>
                         <span className={cn('text-base font-black text-center', cfg.color)}>{b.grade}</span>
                         <span className="font-mono text-xs tabular-nums text-foreground">{b.formula}</span>
                         <span className="text-[11px] text-muted-foreground">
@@ -859,7 +856,7 @@ export function GradePredictor() {
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl border border-dashed border-border/40 py-10 text-center space-y-1.5">
+            <div className="rounded-2xl border border-dashed border-border py-10 text-center space-y-1.5">
               <p className="text-sm text-muted-foreground">{fatExamDone && fatScore === null ? "Enter your FAT marks in step 2, and complete steps 1 and 3" : "Complete steps 1 and 3 to see predictions"}</p>
               <button onClick={resetGrade} className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors mx-auto mt-3">
                 <RotateCcw className="size-3" /> Reset
